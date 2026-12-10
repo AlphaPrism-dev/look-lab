@@ -245,7 +245,7 @@ no card Android has mounted from the camera; room for everything in the
 install is kept. The install runs in a foreground service with an ongoing
 notification, and its raw log is written as it goes.
 
-- Files: release `mlv2-layout-build-5` of ivica00/bionz-x-research (MIT,
+- Files: release `mlv2-layout-build-5` of AlphaPrism-dev/prism-research (MIT,
   LICENSE at the repository root): `core.bin`, `mlv2.req`,
   `mlv2_guard_arm`, `build.json` (`tool/fetch_mlv2_release.py`) and the
   catalog mods (`tool/fetch_mods.py`, pins in `assets/mods/phone_mods.json`).

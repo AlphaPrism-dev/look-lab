@@ -2,7 +2,7 @@
 """Put the Mod Loader v2 release files in the APK's assets, checked by SHA-256.
 
 The phone installs Mod Loader v2 and MenuTouchFull.mod from release
-``mlv2-layout-build-5`` of ivica00/bionz-x-research (MIT licence, see LICENSE at
+``mlv2-layout-build-5`` of AlphaPrism-dev/prism-research (MIT licence, see LICENSE at
 the repository root). The binaries are never committed: this script copies them
 from a local folder, or downloads them from the release, into
 ``android/app/src/main/assets/mlv2/`` (git-ignored) and refuses any file whose
@@ -31,7 +31,7 @@ import urllib.request
 
 APP = Path(__file__).resolve().parents[1]
 DEST = APP / "android" / "app" / "src" / "main" / "assets" / "mlv2"
-RELEASE = "https://github.com/ivica00/bionz-x-research/releases/download/mlv2-layout-build-5"
+RELEASE = "https://github.com/AlphaPrism-dev/prism-research/releases/download/mlv2-layout-build-5"
 PINS = {
     "core.bin": (11_136, "58a35fa1d13169d40a636911d2ecfb18d9d6cb95ec22ebae3509147691a2fcc2"),
     "mlv2.req": (1_136, "02dd9b7d2319674d8d4874c067b73dde0ecaf6614830215361c1ae69f91e2e10"),

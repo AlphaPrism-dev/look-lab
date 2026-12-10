@@ -56,7 +56,7 @@ source, size and SHA-256, or the reason there is none:
 - WiFiSync, on every target and build: ``mods/wifisync/WiFiSync.mod``, one package with a
   camera profile per body and build (its README), the file the Mod Manager bundles.
 
-Repository files come from ivica00/bionz-x-research at commit ``f958fd4e`` (MIT licensed,
+Repository files come from AlphaPrism-dev/prism-research at commit ``f958fd4e`` (MIT licensed,
 LICENSE at its root), WiFiSync's at the commit that added it (``WIFISYNC_COMMIT``).
 The binaries are never committed: ``--from DIR`` (release files), the pinned commit in
 this clone (``git show``, repository files, never the working tree) or ``--download`` put
@@ -99,10 +99,10 @@ MOD_MANAGER_DIR = REPO_ROOT / "src" / "a6400" / "mod_manager"
 DEST = APP / "android" / "app" / "src" / "main" / "assets" / "mods"
 MANIFEST = APP / "assets" / "mods" / "phone_mods.json"
 
-REPOSITORY = "ivica00/bionz-x-research"
+REPOSITORY = "AlphaPrism-dev/prism-research"
 RELEASE_TAG = "mlv2-layout-build-5"
 RELEASE_URL = f"https://github.com/{REPOSITORY}/releases/download/{RELEASE_TAG}"
-# Commit of ivica00/bionz-x-research main that added mods/ilce_6400_8257/ (2026-11-28);
+# Commit of AlphaPrism-dev/prism-research main that added mods/ilce_6400_8257/ (2026-11-28);
 # every other pinned repository file is the same at this commit and on main (2026-11-30).
 REPO_COMMIT = "f958fd4ea2e209de7961766b2bf3f1b6cbf07c28"
 RAW_URL = f"https://raw.githubusercontent.com/{REPOSITORY}"
@@ -114,7 +114,7 @@ BUILD_8257 = "8.2.5.7"
 BUILD_8260 = "8.2.6.0"
 
 # Read-only build identification, from the WiFiSync mod's own pins (mods/wifisync/), at
-# the ivica00/bionz-x-research main commit that has both targets (2026-11-30).
+# the AlphaPrism-dev/prism-research main commit that has both targets (2026-11-30).
 BUILD_PROBE_COMMIT = "8dfd4f2766981071b499140bb761da8be997450e"
 BUILD_PROBE_SOURCE = "mods/wifisync/wifisync_mod.c"
 BUILD_PROBE_FILE = "/usr/lib/libInfraFsys.so"
