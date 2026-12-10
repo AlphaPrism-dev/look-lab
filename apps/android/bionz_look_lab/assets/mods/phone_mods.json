@@ -43,10 +43,10 @@
               "version": "MTF2 for 8.2.5.7, release mlv2-layout-build-5",
               "source": {
                 "kind": "release",
-                "repository": "ivica00/bionz-x-research",
+                "repository": "AlphaPrism-dev/prism-research",
                 "tag": "mlv2-layout-build-5",
                 "asset": "MenuTouchFull.mod",
-                "url": "https://github.com/ivica00/bionz-x-research/releases/download/mlv2-layout-build-5/MenuTouchFull.mod"
+                "url": "https://github.com/AlphaPrism-dev/prism-research/releases/download/mlv2-layout-build-5/MenuTouchFull.mod"
               },
               "note": null,
               "reason": null
@@ -61,10 +61,10 @@
               "version": "captured 2.00 build 8.2.6.0, repository f958fd4e (the file the Mod Manager bundles)",
               "source": {
                 "kind": "repository",
-                "repository": "ivica00/bionz-x-research",
+                "repository": "AlphaPrism-dev/prism-research",
                 "commit": "f958fd4ea2e209de7961766b2bf3f1b6cbf07c28",
                 "path": "mods/menu_touch_full/MenuTouchFull.mod",
-                "url": "https://raw.githubusercontent.com/ivica00/bionz-x-research/f958fd4ea2e209de7961766b2bf3f1b6cbf07c28/mods/menu_touch_full/MenuTouchFull.mod"
+                "url": "https://raw.githubusercontent.com/AlphaPrism-dev/prism-research/f958fd4ea2e209de7961766b2bf3f1b6cbf07c28/mods/menu_touch_full/MenuTouchFull.mod"
               },
               "note": "SMOD v1, as the Mod Manager bundles it. Not run from the phone on an 8.2.6.0 camera yet.",
               "reason": null
@@ -91,10 +91,10 @@
               "version": "8.2.5.7 tone curve only, repository fa9f5cc7",
               "source": {
                 "kind": "repository",
-                "repository": "ivica00/bionz-x-research",
+                "repository": "AlphaPrism-dev/prism-research",
                 "commit": "fa9f5cc734aca3a97f1234f50a12d762bca55ff3",
                 "path": "mods/ilce_6400_8257/Arrivederci.mod",
-                "url": "https://raw.githubusercontent.com/ivica00/bionz-x-research/fa9f5cc734aca3a97f1234f50a12d762bca55ff3/mods/ilce_6400_8257/Arrivederci.mod"
+                "url": "https://raw.githubusercontent.com/AlphaPrism-dev/prism-research/fa9f5cc734aca3a97f1234f50a12d762bca55ff3/mods/ilce_6400_8257/Arrivederci.mod"
               },
               "note": "Tone curve only on 8.2.5.7: no colour matrix, so nothing is saved in Backup.bin and a restart undoes it. Built with mods/arri_isp/arrivederci/build_v3_wsl.sh --target ilce_6400_8257, checked offline in Unicorn and in the 8.2.5.7 emulator (ON, OFF, ON). Not run on a camera yet.",
               "reason": null,
@@ -127,10 +127,10 @@
               "version": "captured 2.00 build 8.2.6.0, same code in 8.2.5.7, repository f958fd4e (the file the Mod Manager bundles)",
               "source": {
                 "kind": "repository",
-                "repository": "ivica00/bionz-x-research",
+                "repository": "AlphaPrism-dev/prism-research",
                 "commit": "f958fd4ea2e209de7961766b2bf3f1b6cbf07c28",
                 "path": "mods/rear_lcd_60fps/RearLcd60fps.mod",
-                "url": "https://raw.githubusercontent.com/ivica00/bionz-x-research/f958fd4ea2e209de7961766b2bf3f1b6cbf07c28/mods/rear_lcd_60fps/RearLcd60fps.mod"
+                "url": "https://raw.githubusercontent.com/AlphaPrism-dev/prism-research/f958fd4ea2e209de7961766b2bf3f1b6cbf07c28/mods/rear_lcd_60fps/RearLcd60fps.mod"
               },
               "note": "The same file as for build 8.2.6.0: its hook (Backup_read, libbackup.so + 0x1204) and the three viewUnified2.so functions it calls sit at the same offsets with the same code in 8.2.5.7. Ran on one ILCE-6400 8.2.5.7 (owner's observation reported 2026-12-04; no log collected), not run from the phone yet.",
               "reason": null
@@ -145,10 +145,10 @@
               "version": "captured 2.00 build 8.2.6.0, repository f958fd4e (the file the Mod Manager bundles)",
               "source": {
                 "kind": "repository",
-                "repository": "ivica00/bionz-x-research",
+                "repository": "AlphaPrism-dev/prism-research",
                 "commit": "f958fd4ea2e209de7961766b2bf3f1b6cbf07c28",
                 "path": "mods/rear_lcd_60fps/RearLcd60fps.mod",
-                "url": "https://raw.githubusercontent.com/ivica00/bionz-x-research/f958fd4ea2e209de7961766b2bf3f1b6cbf07c28/mods/rear_lcd_60fps/RearLcd60fps.mod"
+                "url": "https://raw.githubusercontent.com/AlphaPrism-dev/prism-research/f958fd4ea2e209de7961766b2bf3f1b6cbf07c28/mods/rear_lcd_60fps/RearLcd60fps.mod"
               },
               "note": "Not run on an 8.2.6.0 camera yet: checked offline in Unicorn against that build's files. Not run from the phone yet.",
               "reason": null
@@ -180,10 +180,10 @@
               "version": "captured 2.00 build 8.2.6.0, repository 8e0bcb7a",
               "source": {
                 "kind": "repository",
-                "repository": "ivica00/bionz-x-research",
+                "repository": "AlphaPrism-dev/prism-research",
                 "commit": "8e0bcb7ad3a048482def77028033360c99b387ed",
                 "path": "mods/mods_tab_look/ModsTabLook.mod",
-                "url": "https://raw.githubusercontent.com/ivica00/bionz-x-research/8e0bcb7ad3a048482def77028033360c99b387ed/mods/mods_tab_look/ModsTabLook.mod"
+                "url": "https://raw.githubusercontent.com/AlphaPrism-dev/prism-research/8e0bcb7ad3a048482def77028033360c99b387ed/mods/mods_tab_look/ModsTabLook.mod"
               },
               "note": "Built with mods/mods_tab_look/build_mtl_v2_wsl.sh --target ilce_6400, checked in Unicorn with the Mod Loader v2 core. Not run from the phone on an 8.2.6.0 camera yet.",
               "reason": null
@@ -210,10 +210,10 @@
               "version": "8.2.5.7 port, emulator only, repository f958fd4e",
               "source": {
                 "kind": "repository",
-                "repository": "ivica00/bionz-x-research",
+                "repository": "AlphaPrism-dev/prism-research",
                 "commit": "f958fd4ea2e209de7961766b2bf3f1b6cbf07c28",
                 "path": "mods/ilce_6400_8257/OpenGateSensor.mod",
-                "url": "https://raw.githubusercontent.com/ivica00/bionz-x-research/f958fd4ea2e209de7961766b2bf3f1b6cbf07c28/mods/ilce_6400_8257/OpenGateSensor.mod"
+                "url": "https://raw.githubusercontent.com/AlphaPrism-dev/prism-research/f958fd4ea2e209de7961766b2bf3f1b6cbf07c28/mods/ilce_6400_8257/OpenGateSensor.mod"
               },
               "note": null,
               "reason": null
@@ -228,10 +228,10 @@
               "version": "captured 2.00 build 8.2.6.0, repository f958fd4e (the file the Mod Manager bundles)",
               "source": {
                 "kind": "repository",
-                "repository": "ivica00/bionz-x-research",
+                "repository": "AlphaPrism-dev/prism-research",
                 "commit": "f958fd4ea2e209de7961766b2bf3f1b6cbf07c28",
                 "path": "mods/open_gate/OpenGateSensor.mod",
-                "url": "https://raw.githubusercontent.com/ivica00/bionz-x-research/f958fd4ea2e209de7961766b2bf3f1b6cbf07c28/mods/open_gate/OpenGateSensor.mod"
+                "url": "https://raw.githubusercontent.com/AlphaPrism-dev/prism-research/f958fd4ea2e209de7961766b2bf3f1b6cbf07c28/mods/open_gate/OpenGateSensor.mod"
               },
               "note": "Not run from the phone on an 8.2.6.0 camera yet.",
               "reason": null
@@ -258,10 +258,10 @@
               "version": "8.2.5.7 port, emulator only, repository f958fd4e",
               "source": {
                 "kind": "repository",
-                "repository": "ivica00/bionz-x-research",
+                "repository": "AlphaPrism-dev/prism-research",
                 "commit": "f958fd4ea2e209de7961766b2bf3f1b6cbf07c28",
                 "path": "mods/ilce_6400_8257/OpenGate32.mod",
-                "url": "https://raw.githubusercontent.com/ivica00/bionz-x-research/f958fd4ea2e209de7961766b2bf3f1b6cbf07c28/mods/ilce_6400_8257/OpenGate32.mod"
+                "url": "https://raw.githubusercontent.com/AlphaPrism-dev/prism-research/f958fd4ea2e209de7961766b2bf3f1b6cbf07c28/mods/ilce_6400_8257/OpenGate32.mod"
               },
               "note": null,
               "reason": null
@@ -276,10 +276,10 @@
               "version": "captured 2.00 build 8.2.6.0, repository f958fd4e (the file the Mod Manager bundles)",
               "source": {
                 "kind": "repository",
-                "repository": "ivica00/bionz-x-research",
+                "repository": "AlphaPrism-dev/prism-research",
                 "commit": "f958fd4ea2e209de7961766b2bf3f1b6cbf07c28",
                 "path": "mods/open_gate/OpenGate32.mod",
-                "url": "https://raw.githubusercontent.com/ivica00/bionz-x-research/f958fd4ea2e209de7961766b2bf3f1b6cbf07c28/mods/open_gate/OpenGate32.mod"
+                "url": "https://raw.githubusercontent.com/AlphaPrism-dev/prism-research/f958fd4ea2e209de7961766b2bf3f1b6cbf07c28/mods/open_gate/OpenGate32.mod"
               },
               "note": "Not run from the phone on an 8.2.6.0 camera yet.",
               "reason": null
@@ -306,10 +306,10 @@
               "version": "one package, a camera profile per body and build, repository 05179687 (the file the Mod Manager bundles)",
               "source": {
                 "kind": "repository",
-                "repository": "ivica00/bionz-x-research",
+                "repository": "AlphaPrism-dev/prism-research",
                 "commit": "05179687bee5995234b6821acd371b8d57fefa9c",
                 "path": "mods/wifisync/WiFiSync.mod",
-                "url": "https://raw.githubusercontent.com/ivica00/bionz-x-research/05179687bee5995234b6821acd371b8d57fefa9c/mods/wifisync/WiFiSync.mod"
+                "url": "https://raw.githubusercontent.com/AlphaPrism-dev/prism-research/05179687bee5995234b6821acd371b8d57fefa9c/mods/wifisync/WiFiSync.mod"
               },
               "note": "Ran on one ILCE-6400 8.2.5.7 on 2026-12-05 (owner's observation: default resolver=shadow, 80 MHz, loaded from the phone; connected, card previews through the catalog, new shots as previews first, one full file on request, then OFF; no /status or camera log collected).",
               "reason": null
@@ -324,10 +324,10 @@
               "version": "one package, a camera profile per body and build, repository 05179687 (the file the Mod Manager bundles)",
               "source": {
                 "kind": "repository",
-                "repository": "ivica00/bionz-x-research",
+                "repository": "AlphaPrism-dev/prism-research",
                 "commit": "05179687bee5995234b6821acd371b8d57fefa9c",
                 "path": "mods/wifisync/WiFiSync.mod",
-                "url": "https://raw.githubusercontent.com/ivica00/bionz-x-research/05179687bee5995234b6821acd371b8d57fefa9c/mods/wifisync/WiFiSync.mod"
+                "url": "https://raw.githubusercontent.com/AlphaPrism-dev/prism-research/05179687bee5995234b6821acd371b8d57fefa9c/mods/wifisync/WiFiSync.mod"
               },
               "note": "Not run on an 8.2.6.0 camera: its camera profile is checked offline in Unicorn against that build's files.",
               "reason": null
@@ -411,10 +411,10 @@
               "version": "ILCE-6400A 1.01, repository f958fd4e (the file the Mod Manager bundles)",
               "source": {
                 "kind": "repository",
-                "repository": "ivica00/bionz-x-research",
+                "repository": "AlphaPrism-dev/prism-research",
                 "commit": "f958fd4ea2e209de7961766b2bf3f1b6cbf07c28",
                 "path": "mods/ilce_6400a/MenuTouchFull.mod",
-                "url": "https://raw.githubusercontent.com/ivica00/bionz-x-research/f958fd4ea2e209de7961766b2bf3f1b6cbf07c28/mods/ilce_6400a/MenuTouchFull.mod"
+                "url": "https://raw.githubusercontent.com/AlphaPrism-dev/prism-research/f958fd4ea2e209de7961766b2bf3f1b6cbf07c28/mods/ilce_6400a/MenuTouchFull.mod"
               },
               "note": null,
               "reason": null
@@ -458,10 +458,10 @@
               "version": "ILCE-6400A 1.01, repository f958fd4e (the file the Mod Manager bundles)",
               "source": {
                 "kind": "repository",
-                "repository": "ivica00/bionz-x-research",
+                "repository": "AlphaPrism-dev/prism-research",
                 "commit": "f958fd4ea2e209de7961766b2bf3f1b6cbf07c28",
                 "path": "mods/ilce_6400a/ModsTabLook.mod",
-                "url": "https://raw.githubusercontent.com/ivica00/bionz-x-research/f958fd4ea2e209de7961766b2bf3f1b6cbf07c28/mods/ilce_6400a/ModsTabLook.mod"
+                "url": "https://raw.githubusercontent.com/AlphaPrism-dev/prism-research/f958fd4ea2e209de7961766b2bf3f1b6cbf07c28/mods/ilce_6400a/ModsTabLook.mod"
               },
               "note": null,
               "reason": null
@@ -488,10 +488,10 @@
               "version": "ILCE-6400A 1.01, repository f958fd4e (the file the Mod Manager bundles)",
               "source": {
                 "kind": "repository",
-                "repository": "ivica00/bionz-x-research",
+                "repository": "AlphaPrism-dev/prism-research",
                 "commit": "f958fd4ea2e209de7961766b2bf3f1b6cbf07c28",
                 "path": "mods/ilce_6400a/RearLcd60fps.mod",
-                "url": "https://raw.githubusercontent.com/ivica00/bionz-x-research/f958fd4ea2e209de7961766b2bf3f1b6cbf07c28/mods/ilce_6400a/RearLcd60fps.mod"
+                "url": "https://raw.githubusercontent.com/AlphaPrism-dev/prism-research/f958fd4ea2e209de7961766b2bf3f1b6cbf07c28/mods/ilce_6400a/RearLcd60fps.mod"
               },
               "note": null,
               "reason": null
@@ -518,10 +518,10 @@
               "version": "ILCE-6400A 1.01, repository f958fd4e (the file the Mod Manager bundles)",
               "source": {
                 "kind": "repository",
-                "repository": "ivica00/bionz-x-research",
+                "repository": "AlphaPrism-dev/prism-research",
                 "commit": "f958fd4ea2e209de7961766b2bf3f1b6cbf07c28",
                 "path": "mods/ilce_6400a/OpenGateSensor.mod",
-                "url": "https://raw.githubusercontent.com/ivica00/bionz-x-research/f958fd4ea2e209de7961766b2bf3f1b6cbf07c28/mods/ilce_6400a/OpenGateSensor.mod"
+                "url": "https://raw.githubusercontent.com/AlphaPrism-dev/prism-research/f958fd4ea2e209de7961766b2bf3f1b6cbf07c28/mods/ilce_6400a/OpenGateSensor.mod"
               },
               "note": null,
               "reason": null
@@ -548,10 +548,10 @@
               "version": "ILCE-6400A 1.01, repository f958fd4e (the file the Mod Manager bundles)",
               "source": {
                 "kind": "repository",
-                "repository": "ivica00/bionz-x-research",
+                "repository": "AlphaPrism-dev/prism-research",
                 "commit": "f958fd4ea2e209de7961766b2bf3f1b6cbf07c28",
                 "path": "mods/ilce_6400a/OpenGate32.mod",
-                "url": "https://raw.githubusercontent.com/ivica00/bionz-x-research/f958fd4ea2e209de7961766b2bf3f1b6cbf07c28/mods/ilce_6400a/OpenGate32.mod"
+                "url": "https://raw.githubusercontent.com/AlphaPrism-dev/prism-research/f958fd4ea2e209de7961766b2bf3f1b6cbf07c28/mods/ilce_6400a/OpenGate32.mod"
               },
               "note": null,
               "reason": null
@@ -578,10 +578,10 @@
               "version": "one package, a camera profile per body and build, repository 05179687 (the file the Mod Manager bundles)",
               "source": {
                 "kind": "repository",
-                "repository": "ivica00/bionz-x-research",
+                "repository": "AlphaPrism-dev/prism-research",
                 "commit": "05179687bee5995234b6821acd371b8d57fefa9c",
                 "path": "mods/wifisync/WiFiSync.mod",
-                "url": "https://raw.githubusercontent.com/ivica00/bionz-x-research/05179687bee5995234b6821acd371b8d57fefa9c/mods/wifisync/WiFiSync.mod"
+                "url": "https://raw.githubusercontent.com/AlphaPrism-dev/prism-research/05179687bee5995234b6821acd371b8d57fefa9c/mods/wifisync/WiFiSync.mod"
               },
               "note": "Not run on a physical ILCE-6400A. Not run in the ILCE-6400A emulator either with this file.",
               "reason": null
@@ -608,10 +608,10 @@
               "version": "ILCE-6400A 1.01, repository f958fd4e (the file the Mod Manager bundles)",
               "source": {
                 "kind": "repository",
-                "repository": "ivica00/bionz-x-research",
+                "repository": "AlphaPrism-dev/prism-research",
                 "commit": "f958fd4ea2e209de7961766b2bf3f1b6cbf07c28",
                 "path": "mods/ilce_6400a/OpenGate_5400_Test.mod",
-                "url": "https://raw.githubusercontent.com/ivica00/bionz-x-research/f958fd4ea2e209de7961766b2bf3f1b6cbf07c28/mods/ilce_6400a/OpenGate_5400_Test.mod"
+                "url": "https://raw.githubusercontent.com/AlphaPrism-dev/prism-research/f958fd4ea2e209de7961766b2bf3f1b6cbf07c28/mods/ilce_6400a/OpenGate_5400_Test.mod"
               },
               "note": null,
               "reason": null
@@ -638,10 +638,10 @@
               "version": "ILCE-6400A 1.01, repository f958fd4e (the file the Mod Manager bundles)",
               "source": {
                 "kind": "repository",
-                "repository": "ivica00/bionz-x-research",
+                "repository": "AlphaPrism-dev/prism-research",
                 "commit": "f958fd4ea2e209de7961766b2bf3f1b6cbf07c28",
                 "path": "mods/ilce_6400a/RCRAW_Enable_Test.mod",
-                "url": "https://raw.githubusercontent.com/ivica00/bionz-x-research/f958fd4ea2e209de7961766b2bf3f1b6cbf07c28/mods/ilce_6400a/RCRAW_Enable_Test.mod"
+                "url": "https://raw.githubusercontent.com/AlphaPrism-dev/prism-research/f958fd4ea2e209de7961766b2bf3f1b6cbf07c28/mods/ilce_6400a/RCRAW_Enable_Test.mod"
               },
               "note": null,
               "reason": null
@@ -668,10 +668,10 @@
               "version": "ILCE-6400A 1.01, repository f958fd4e (the file the Mod Manager bundles)",
               "source": {
                 "kind": "repository",
-                "repository": "ivica00/bionz-x-research",
+                "repository": "AlphaPrism-dev/prism-research",
                 "commit": "f958fd4ea2e209de7961766b2bf3f1b6cbf07c28",
                 "path": "mods/ilce_6400a/RCRAW_W2_Probe.mod",
-                "url": "https://raw.githubusercontent.com/ivica00/bionz-x-research/f958fd4ea2e209de7961766b2bf3f1b6cbf07c28/mods/ilce_6400a/RCRAW_W2_Probe.mod"
+                "url": "https://raw.githubusercontent.com/AlphaPrism-dev/prism-research/f958fd4ea2e209de7961766b2bf3f1b6cbf07c28/mods/ilce_6400a/RCRAW_W2_Probe.mod"
               },
               "note": null,
               "reason": null
@@ -698,10 +698,10 @@
               "version": "ILCE-6400A 1.01, repository f958fd4e (the file the Mod Manager bundles)",
               "source": {
                 "kind": "repository",
-                "repository": "ivica00/bionz-x-research",
+                "repository": "AlphaPrism-dev/prism-research",
                 "commit": "f958fd4ea2e209de7961766b2bf3f1b6cbf07c28",
                 "path": "mods/ilce_6400a/PhotonBin6MP.mod",
-                "url": "https://raw.githubusercontent.com/ivica00/bionz-x-research/f958fd4ea2e209de7961766b2bf3f1b6cbf07c28/mods/ilce_6400a/PhotonBin6MP.mod"
+                "url": "https://raw.githubusercontent.com/AlphaPrism-dev/prism-research/f958fd4ea2e209de7961766b2bf3f1b6cbf07c28/mods/ilce_6400a/PhotonBin6MP.mod"
               },
               "note": null,
               "reason": null
@@ -728,10 +728,10 @@
               "version": "ILCE-6400A 1.01, repository f958fd4e (the file the Mod Manager bundles)",
               "source": {
                 "kind": "repository",
-                "repository": "ivica00/bionz-x-research",
+                "repository": "AlphaPrism-dev/prism-research",
                 "commit": "f958fd4ea2e209de7961766b2bf3f1b6cbf07c28",
                 "path": "mods/ilce_6400a/UsbStreamingTest.mod",
-                "url": "https://raw.githubusercontent.com/ivica00/bionz-x-research/f958fd4ea2e209de7961766b2bf3f1b6cbf07c28/mods/ilce_6400a/UsbStreamingTest.mod"
+                "url": "https://raw.githubusercontent.com/AlphaPrism-dev/prism-research/f958fd4ea2e209de7961766b2bf3f1b6cbf07c28/mods/ilce_6400a/UsbStreamingTest.mod"
               },
               "note": null,
               "reason": null

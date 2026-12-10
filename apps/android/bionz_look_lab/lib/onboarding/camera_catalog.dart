@@ -117,7 +117,7 @@ abstract final class CameraCatalog {
 
   /// The repository's link for WiFiSync: what it is and how to install it.
   static const installGuideUrl =
-      'https://github.com/ivica00/bionz-x-research/blob/main/mods/wifisync/README.md';
+      'https://github.com/AlphaPrism-dev/prism-research/blob/main/mods/wifisync/README.md';
 
   static const models = <CameraModel>[
     defaultModel,
