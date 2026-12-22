@@ -96,8 +96,8 @@ def render_pair(cube, preset, profile, source, img01, is_log=False, *,
     return views["left"], views["right"], views["cube_report"]
 
 
-def _isp(preset, profile, codes, video_range, interpolation):
-    ycc = rgb_to_ycc(matrix_stage(preset, profile, codes), profile)
+def _isp(preset, profile, codes, video_range, interpolation, source=None):
+    ycc = rgb_to_ycc(matrix_stage(preset, profile, codes, source=source), profile)
     method = {"trilinear": trilinear, "tetrahedral": tetrahedral}[interpolation]
     delta = method(np.clip(preset.delta, *profile.delta_range), lut_indices(ycc, profile))
     rgb = simulate_8bit(ycc + delta, profile, video_range, chroma_420=True)
@@ -171,8 +171,8 @@ def compose_preview(mode, cube, preset, profile, source, img01, *, encoding, vid
             raise ValueError("ARRI comparison needs both fitted presets")
         rec_ref, rec_preset, rec_profile, rec_range = rec709
         wide_ref, wide_preset, wide_profile, wide_range = wide
-        rec_sim, _rec_residual = _isp(rec_preset, rec_profile, codes, rec_range, rec_ref.interpolation)
-        wide_sim, residual = _isp(wide_preset, wide_profile, codes, wide_range, wide_ref.interpolation)
+        rec_sim, _rec_residual = _isp(rec_preset, rec_profile, codes, rec_range, rec_ref.interpolation, source=source)
+        wide_sim, residual = _isp(wide_preset, wide_profile, codes, wide_range, wide_ref.interpolation, source=source)
         if spatial_mode not in (None, "off"):
             from .spatial_test import apply_spatial_mode
             wide_sim = apply_spatial_mode(wide_sim, spatial_mode)
@@ -182,7 +182,7 @@ def compose_preview(mode, cube, preset, profile, source, img01, *, encoding, vid
         cube_delta = pixel_delta_e(wide_ideal, wide_sim, wide_profile.output_space)
     else:
         ideal = np.clip(cube.sample(codes), 0, 1)
-        simulated, residual = _isp(preset, profile, codes, video_range, interpolation)
+        simulated, residual = _isp(preset, profile, codes, video_range, interpolation, source=source)
         if spatial_mode not in (None, "off"):
             from .spatial_test import apply_spatial_mode
             simulated = apply_spatial_mode(simulated, spatial_mode)
