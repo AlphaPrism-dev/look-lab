@@ -33,7 +33,8 @@ struct GpuParams {
     color: [i32; 9],
     detail: [i32; 9],
     gain_level: i32,
-    pad: [i32; 3],
+    matrix_before_gamma: i32,
+    pad: [i32; 2],
 }
 
 fn flags_of(bypass: &[bool; 16]) -> u32 {
@@ -244,7 +245,8 @@ fn gpu_params_of(width: i32, params: &IntegerParams) -> GpuParams {
         color: params.color_matrix,
         detail: params.detail,
         gain_level: params.gain_level,
-        pad: [0; 3],
+        matrix_before_gamma: i32::from(params.matrix_before_gamma),
+        pad: [0; 2],
     }
 }
 
@@ -350,22 +352,7 @@ fn run_gpu_seeded(pixels: &[RgbI], width: i32, params: &IntegerParams, seed: Opt
     if pixels.is_empty() {
         return Ok((Vec::new(), Vec::new(), 0.0, 0.0));
     }
-    let gpu_params = GpuParams {
-        width,
-        gamma_max: params.gamma_max,
-        matrix_q: params.matrix_q,
-        lut_level: params.lut_level,
-        gain_enable: i32::from(params.gain_enable),
-        flags: flags_of(&params.bypass),
-        legal: i32::from(params.legal_range),
-        fc_before_ec: i32::from(params.fc_before_ec),
-        ec_full_scale: params.ec_full_scale,
-        base: params.base_matrix,
-        color: params.color_matrix,
-        detail: params.detail,
-        gain_level: params.gain_level,
-        pad: [0; 3],
-    };
+    let gpu_params = gpu_params_of(width, params);
     let mut input = Vec::with_capacity(pixels.len() * 3);
     for px in pixels {
         input.extend([px.r, px.g, px.b]);
@@ -620,6 +607,29 @@ mod tests {
             assert_eq!(cpu, gpu, "run_gpu legal={legal}");
             let (gpu_cached, _) = run_gpu_parts(&pixels, 2, &params).expect("gpu parts");
             assert_eq!(cpu, gpu_cached, "run_gpu_parts legal={legal}");
+        }
+    }
+
+    #[test]
+    fn cpu_and_gpu_match_for_both_matrix_orders() {
+        let mut params = IntegerParams::default();
+        params.bypass[6] = true;
+        params.bypass[7] = false;
+        params.fc = bionz_core::STILL_STANDARD_FC;
+        params.color_matrix = [1024, 0, 0, 0, 1024, 0, 0, 116, 908];
+        params.gain_enable = true;
+        params.gain_level = 128;
+        let pixels = [
+            RgbI { r: 3272, g: 2339, b: 56 },
+            RgbI { r: 1500, g: 1500, b: 1500 },
+            RgbI { r: 100, g: 3800, b: 200 },
+            RgbI { r: 4095, g: 4095, b: 4095 },
+        ];
+        for matrix_before_gamma in [true, false] {
+            params.matrix_before_gamma = matrix_before_gamma;
+            let cpu = integer_pipeline(&pixels, 2, &params);
+            let gpu = run_gpu(&pixels, 2, &params).expect("gpu");
+            assert_eq!(cpu, gpu, "matrix_before_gamma={matrix_before_gamma}");
         }
     }
 }

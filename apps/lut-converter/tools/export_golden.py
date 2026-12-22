@@ -125,6 +125,7 @@ def _profile_json() -> dict:
         "ycc_kr_kb": list(p.ycc_kr_kb),
         "y_scale": p.y_scale,
         "output_space": p.output_space,
+        "matrix_before_gamma": p.matrix_before_gamma,
     }
 
 

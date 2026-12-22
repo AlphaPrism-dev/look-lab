@@ -135,6 +135,10 @@ pub struct IntegerParams {    pub gamma_max: i32,
     pub gain_enable: bool,
     pub bypass: [bool; 16],
     pub fc_before_ec: bool,
+    /// Apply `color_matrix` (Stage 9) and `stage_gain` (Stage 10) in linear light before EC/FC
+    /// gamma. Verified on physical BIONZ X hardware (`ILCE-7RM4` FW 1.20 via decrypted `MN 0x9408`,
+    /// consistent with `PP8` and `ZV-E10` `#1186`). Set `false` for the legacy post-gamma model.
+    pub matrix_before_gamma: bool,
     pub legal_range: bool,
     pub base_matrix: [i32; 9],
     pub color_matrix: [i32; 9],
@@ -200,6 +204,7 @@ impl Default for IntegerParams {
             gain_enable: false,
             bypass: [false; 16],
             fc_before_ec: false,
+            matrix_before_gamma: true,
             legal_range: true,
             base_matrix: identity,
             color_matrix: identity,
@@ -464,7 +469,26 @@ fn develop_chain(input: &[RgbI], width: i32, params: &IntegerParams) -> Chain {
         }
     }
     let after_base = working.clone();
-    let mut gamma_in = working;
+    let apply_color = |buf: &mut [RgbI]| {
+        if !params.bypass[8] {
+            for px in buf {
+                *px = apply_matrix(*px, &params.color_matrix, params.matrix_q, params.gamma_max);
+            }
+        }
+    };
+    let apply_gain = |buf: &mut [RgbI]| {
+        if !params.bypass[9] && params.gain_enable {
+            // The first half of the gained matrix is coef * g / 256, so this stage scales the
+            // matrix output by g. The earlier code multiplied a second time by the Q10 matrix with
+            // a /256 divisor, which applied the matrix twice at 4x gain.
+            let g = stage_gain(params.gain_level, true);
+            for px in buf {
+                px.r = (px.r * g / 256).clamp(0, params.gamma_max);
+                px.g = (px.g * g / 256).clamp(0, params.gamma_max);
+                px.b = (px.b * g / 256).clamp(0, params.gamma_max);
+            }
+        }
+    };
     let apply_ec = |px: &mut RgbI| {
         if params.bypass[6] {
             return;
@@ -479,53 +503,55 @@ fn develop_chain(input: &[RgbI], width: i32, params: &IntegerParams) -> Chain {
         if params.bypass[7] {
             return;
         }
-        // FC is a 10-bit table: scale the working code in and the 10-bit result back out.
+        // FC is a 10-bit output table: sample directly at full working-code precision so linear
+        // shadows are not truncated by 2 bits before interpolation, then scale 10-bit output back.
         let max = params.gamma_max.max(1);
-        px.r = sample_curve(&params.fc, px.r * 1023 / max, 1023) * max / 1023;
-        px.g = sample_curve(&params.fc, px.g * 1023 / max, 1023) * max / 1023;
-        px.b = sample_curve(&params.fc, px.b * 1023 / max, 1023) * max / 1023;
+        px.r = sample_curve(&params.fc, px.r, max) * max / 1023;
+        px.g = sample_curve(&params.fc, px.g, max) * max / 1023;
+        px.b = sample_curve(&params.fc, px.b, max) * max / 1023;
     };
-    let mut after_ec = gamma_in.clone();
-    for (px, saved) in gamma_in.iter_mut().zip(&mut after_ec) {
-        if params.fc_before_ec {
-            apply_fc(px);
-            apply_ec(px);
-            *saved = *px;
-        } else {
-            apply_ec(px);
-            *saved = *px;
-            apply_fc(px);
+    let run_gamma = |buf: &mut [RgbI]| -> Vec<RgbI> {
+        let mut after_ec = buf.to_vec();
+        for (px, saved) in buf.iter_mut().zip(&mut after_ec) {
+            if params.fc_before_ec {
+                apply_fc(px);
+                apply_ec(px);
+                *saved = *px;
+            } else {
+                apply_ec(px);
+                *saved = *px;
+                apply_fc(px);
+            }
         }
-    }
-    let after_gamma = gamma_in.clone();
-    if !params.bypass[8] {
-        for px in &mut gamma_in {
-            *px = apply_matrix(*px, &params.color_matrix, params.matrix_q, params.gamma_max);
-        }
-    }
-    let after_matrix = gamma_in.clone();
-    if !params.bypass[9] && params.gain_enable {
-        // The first half of the gained matrix is coef * g / 256, so this stage scales the matrix
-        // output by g. The earlier code multiplied a second time by the Q10 matrix with a /256
-        // divisor, which applied the matrix twice at 4x gain.
-        let g = stage_gain(params.gain_level, true);
-        for px in &mut gamma_in {
-            px.r = (px.r * g / 256).clamp(0, params.gamma_max);
-            px.g = (px.g * g / 256).clamp(0, params.gamma_max);
-            px.b = (px.b * g / 256).clamp(0, params.gamma_max);
-        }
-    }
-    let after_gain = gamma_in.clone();
+        after_ec
+    };
+    let (after_ec, after_gamma, after_matrix, after_gain) = if params.matrix_before_gamma {
+        apply_color(&mut working);
+        let after_matrix = working.clone();
+        apply_gain(&mut working);
+        let after_gain = working.clone();
+        let after_ec = run_gamma(&mut working);
+        let after_gamma = working.clone();
+        (after_ec, after_gamma, after_matrix, after_gain)
+    } else {
+        let after_ec = run_gamma(&mut working);
+        let after_gamma = working.clone();
+        apply_color(&mut working);
+        let after_matrix = working.clone();
+        apply_gain(&mut working);
+        let after_gain = working.clone();
+        (after_ec, after_gamma, after_matrix, after_gain)
+    };
     let after_detail = if !params.bypass[12] {
-        (0..gamma_in.len())
+        (0..working.len())
             .map(|i| {
                 let x = (i as i32) % width.max(1);
                 let y = (i as i32) / width.max(1);
-                detail_at(&gamma_in, width, x, y, &params.detail)
+                detail_at(&working, width, x, y, &params.detail)
             })
             .collect()
     } else {
-        gamma_in
+        working
     };
     let mut ycc = Vec::with_capacity(after_detail.len());
     let mut after_lut = Vec::with_capacity(after_detail.len());
@@ -697,13 +723,19 @@ mod tests {
     }
 
     #[test]
-    fn gain_tap_matches_the_pipeline_rgb_when_detail_is_bypassed() {
+    fn final_pre_detail_tap_matches_pipeline_rgb_for_both_matrix_orders() {
         let mut params = IntegerParams::default();
         params.bypass[12] = true;
         let pixels = [RgbI { r: 1000, g: 2000, b: 500 }];
-        let shown = stage_display(&pixels, 1, &params, 10);
+        // Hardware default (matrix_before_gamma = true): gamma (stage 8) runs after matrix/gain.
+        let shown_gamma = stage_display(&pixels, 1, &params, 8);
         let taps = integer_pipeline(&pixels, 1, &params);
-        assert_eq!(shown[0], taps[0].rgb);
+        assert_eq!(shown_gamma[0], taps[0].rgb);
+        // Legacy post-gamma order (matrix_before_gamma = false): gain (stage 10) runs last.
+        params.matrix_before_gamma = false;
+        let shown_gain = stage_display(&pixels, 1, &params, 10);
+        let taps_legacy = integer_pipeline(&pixels, 1, &params);
+        assert_eq!(shown_gain[0], taps_legacy[0].rgb);
         assert_eq!(stage_display(&pixels, 1, &params, 4), pixels);
     }
 
@@ -735,5 +767,61 @@ mod tests {
         }
         assert_eq!(encode_integer(YccI { y: 128, cb: -64, cr: -64 }, true).1, 72);
         assert_eq!(encode_integer(YccI { y: 128, cb: -1, cr: -1 }, false).1, 127);
+    }
+
+    #[test]
+    fn pre_gamma_matrix_amplifies_linear_channel_crosstalk_and_preserves_neutral() {
+        // ColorChecker Classic patch 16 (Yellow) in linear Rec.709: [0.7991, 0.5711, 0.0137].
+        let yellow = RgbI { r: 3272, g: 2339, b: 56 };
+        let neutral = RgbI { r: 1500, g: 1500, b: 1500 };
+        let mut pre = IntegerParams::default();
+        pre.bypass[6] = true; // Still JPEG path: bypass EC, run FC
+        pre.bypass[7] = false;
+        pre.bypass[12] = true; // bypass detail
+        pre.fc = STILL_STANDARD_FC;
+        // Row-sum-1024 matrix with +116/1024 (+0.113) G -> B crosstalk.
+        pre.color_matrix = [1024, 0, 0, 0, 1024, 0, 0, 116, 908];
+        pre.legal_range = false;
+        assert!(pre.matrix_before_gamma, "default must match hardware pre-gamma order");
+
+        let mut post = pre.clone();
+        post.matrix_before_gamma = false;
+
+        let out_pre = integer_pipeline(&[yellow, neutral], 2, &pre);
+        let out_post = integer_pipeline(&[yellow, neutral], 2, &post);
+
+        // Pre-gamma +116/1024 G->B lifts linear B from 56 to ~315 before STILL_STANDARD_FC,
+        // where the steep shadow toe amplifies B to > 0.34 full scale (~1400+/4095).
+        // Under legacy post-gamma order, the same matrix adds only ~0.11*G_disp after gamma.
+        let b_pre = out_pre[0].rgb.b as f64 / pre.gamma_max as f64;
+        let b_post = out_post[0].rgb.b as f64 / post.gamma_max as f64;
+        assert!(b_pre > 0.34, "pre-gamma yellow B should be strongly lifted by FC toe, got {b_pre:.4}");
+        assert!(b_post < 0.25, "post-gamma yellow B stays near linear crosstalk, got {b_post:.4}");
+        assert!(b_pre - b_post > 0.12, "pre-gamma ({b_pre:.4}) vs post-gamma ({b_post:.4}) must diverge strongly");
+
+        // Row sums equal 1024, so neutral gray stays identical and neutral under both orders.
+        assert_eq!(out_pre[1].rgb.r, out_pre[1].rgb.g);
+        assert_eq!(out_pre[1].rgb.g, out_pre[1].rgb.b);
+        assert_eq!(out_pre[1].rgb, out_post[1].rgb);
+    }
+
+    #[test]
+    fn fc_preserves_12bit_shadow_resolution() {
+        let mut params = IntegerParams::default();
+        params.bypass[6] = true;
+        params.bypass[7] = false;
+        params.bypass[12] = true;
+        params.fc = STILL_STANDARD_FC;
+        let ramp = [
+            RgbI { r: 0, g: 0, b: 0 },
+            RgbI { r: 1, g: 1, b: 1 },
+            RgbI { r: 2, g: 2, b: 2 },
+            RgbI { r: 3, g: 3, b: 3 },
+            RgbI { r: 4, g: 4, b: 4 },
+        ];
+        let taps = integer_pipeline(&ramp, 5, &params);
+        let ys: Vec<i32> = taps.iter().map(|t| t.rgb.r).collect();
+        // With 12-bit input precision into FC, dark codes 1..3 are no longer collapsed to 0.
+        assert!(ys[1] > ys[0] && ys[2] > ys[1] && ys[3] > ys[2], "shadow ramp collapsed: {ys:?}");
     }
 }

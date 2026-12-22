@@ -984,6 +984,10 @@ impl LabApp {
                 let shown = if stage == 6 { stage_display(&pixels, w, &params, 6) } else { pixels.clone() };
                 shown.iter().flat_map(|p| [p.r, p.g, p.b].map(|v| ((v as f32 / max).clamp(0.0, 1.0).powf(1.0 / 2.2) * 255.0) as u8)).collect()
             }
+            9 | 10 if params.matrix_before_gamma => stage_display(&pixels, w, &params, stage)
+                .iter()
+                .flat_map(|p| [p.r, p.g, p.b].map(|v| ((v as f32 / max).clamp(0.0, 1.0).powf(1.0 / 2.2) * 255.0) as u8))
+                .collect(),
             11 | 12 => {
                 if stage == 11 {
                     params.bypass[11] = true;

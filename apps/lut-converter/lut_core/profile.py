@@ -21,6 +21,7 @@ class Profile:
 
     gamma_positions: tuple = ()
     gamma_source_codes: tuple = ()
+    matrix_before_gamma: bool = True
 
     @property
     def grid(self):
