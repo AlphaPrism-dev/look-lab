@@ -135,8 +135,14 @@ class _SnapseedEditorScreenState extends State<SnapseedEditorScreen> {
             (_catalog.presets.isNotEmpty
                 ? _catalog.presets.first
                 : const LookPreset(
-                    id: 'builtin_portra_400',
-                    name: 'Kodak Portra 400',
+                    id: 'builtin_neutral',
+                    name: 'Neutral',
+                    stockId: 'neutral',
+                    paperId: 'neutral_scan',
+                    builtIn: true,
+                    dirCouplers: 0,
+                    halation: 0,
+                    grain: 0,
                   )))
         .copyWith();
     _shaderState = ValueNotifier<_ShaderRenderState>(
@@ -240,10 +246,12 @@ class _SnapseedEditorScreenState extends State<SnapseedEditorScreen> {
   }
 
   void _resetAll() {
-    final next = _preset.resetAdjustments(
-      keepStockId: 'neutral',
-      keepPaperId: 'neutral_scan',
-    );
+    final next = _preset
+        .resetAdjustments(
+          keepStockId: 'neutral',
+          keepPaperId: 'neutral_scan',
+        )
+        .copyWith(id: 'builtin_neutral', name: 'Neutral', builtIn: true);
     setState(() => _preset = next);
     _pushHistory(next);
     _onLookMutated(immediateHist: true);
@@ -402,8 +410,12 @@ class _SnapseedEditorScreenState extends State<SnapseedEditorScreen> {
   }
 
   void _applyStock(FilmStockInfo stock) {
+    final isNeutral = stock.id == 'neutral';
     final next = _preset.copyWith(
+      id: isNeutral ? 'builtin_neutral' : _preset.id,
+      name: isNeutral ? 'Neutral' : _preset.name,
       stockId: stock.id,
+      paperId: isNeutral ? 'neutral_scan' : _preset.paperId,
       dirCouplers: stock.defaultDirCouplers,
       halation: stock.defaultHalation,
       grain: stock.defaultGrain,
@@ -788,7 +800,7 @@ class _SnapseedEditorScreenState extends State<SnapseedEditorScreen> {
         const Positioned.fill(
           child: IgnorePointer(child: CustomPaint(painter: _CropCornersPainter())),
         ),
-        if (!_comparingOriginal)
+        if (!_comparingOriginal && _preset.stockId != 'neutral')
           Positioned(
             top: Space.sm,
             left: 0,
@@ -1212,7 +1224,7 @@ class _SnapseedEditorScreenState extends State<SnapseedEditorScreen> {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          if (film)
+          if (film && _preset.stockId != 'neutral')
             _tabStrip(prefix: context.l10n.paperLabel, [
               for (final paper in _catalog.papers)
                 TextTab(
@@ -1771,19 +1783,29 @@ HistogramData _computeFastSampleHistogram(RawEditorSession session, LookPreset p
         g *= cs;
         b *= cs;
       }
-      final lum = math.max(0.2126 * r + 0.7152 * g + 0.0722 * b, 1e-5);
-      final lt = lum <= 0.50 ? lum : (0.50 + 0.50 * (1.0 - math.exp(-(lum - 0.50) / 0.50)));
-      final ms = lt / lum;
-      r *= ms;
-      g *= ms;
-      b *= ms;
-      final maxC = math.max(r, math.max(g, b));
-      if (maxC > 0.92) {
-        final desat = smoothstep(0.92, 1.80, maxC) * 0.75;
-        final target = math.min(lt, 1.0);
-        r = r + (target - r) * desat;
-        g = g + (target - g) * desat;
-        b = b + (target - b) * desat;
+      if (session.isLog2) {
+        final lum = math.max(0.2126 * r + 0.7152 * g + 0.0722 * b, 1e-5);
+        final lt = lum <= 0.50 ? lum : (0.50 + 0.50 * (1.0 - math.exp(-(lum - 0.50) / 0.50)));
+        final ms = lt / lum;
+        r *= ms;
+        g *= ms;
+        b *= ms;
+        final maxC = math.max(r, math.max(g, b));
+        if (maxC > 0.92) {
+          final desat = smoothstep(0.92, 1.80, maxC) * 0.75;
+          final target = math.min(lt, 1.0);
+          r = r + (target - r) * desat;
+          g = g + (target - g) * desat;
+          b = b + (target - b) * desat;
+        }
+      } else {
+        final maxC = math.max(r, math.max(g, b));
+        if (maxC > 1.0) {
+          final sc = 1.0 / maxC;
+          r *= sc;
+          g *= sc;
+          b *= sc;
+        }
       }
       r = r.clamp(0.0, 1.0);
       g = g.clamp(0.0, 1.0);

@@ -675,12 +675,18 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Film'));
     await tester.pumpAndSettle();
-    expect(find.text('Halation 18'), findsOneWidget); // Portra 400 preset
+    expect(find.text('Halation'), findsOneWidget); // Neutral default (0)
+    expect(find.text('PAPER'), findsNothing); // Paper strip hidden in Neutral
+    await tester.tap(find.text('Portra'));
+    await tester.pumpAndSettle();
+    expect(find.text('Halation 18'), findsOneWidget); // Portra 400 stock
+    expect(find.text('PAPER'), findsOneWidget);
     await tester.tap(find.byTooltip('Presets'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Reset'));
     await tester.pumpAndSettle();
-    expect(find.text('Halation 20'), findsOneWidget); // model default
+    expect(find.text('Halation'), findsOneWidget); // back to clean Neutral (0)
+    expect(find.text('PAPER'), findsNothing);
   });
 
   testWidgets('Photos follow the current camera; old cameras can be forgotten',

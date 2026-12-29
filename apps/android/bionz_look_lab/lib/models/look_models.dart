@@ -274,12 +274,17 @@ class LookPreset {
   }
 
   LookPreset resetAdjustments({String? keepStockId, String? keepPaperId}) {
+    final nextStock = keepStockId ?? stockId;
+    final isNeutral = nextStock == 'neutral';
     return LookPreset(
       id: id,
       name: name,
-      stockId: keepStockId ?? stockId,
+      stockId: nextStock,
       paperId: keepPaperId ?? paperId,
       builtIn: builtIn,
+      dirCouplers: isNeutral ? 0 : 50,
+      halation: isNeutral ? 0 : 20,
+      grain: isNeutral ? 0 : 25,
     );
   }
 
@@ -437,6 +442,14 @@ class LookCatalog {
   factory LookCatalog.fallbackDefaults() => const LookCatalog(
         stocks: [
           FilmStockInfo(
+            id: 'neutral',
+            name: 'Neutral Digital',
+            subtitle: 'Bypass emulsion curves',
+            defaultHalation: 0,
+            defaultGrain: 0,
+            defaultDirCouplers: 0,
+          ),
+          FilmStockInfo(
             id: 'portra_400',
             name: 'Kodak Portra 400',
             subtitle: 'Natural skin tones, soft highlights',
@@ -480,8 +493,23 @@ class LookCatalog {
             name: 'Fuji Crystal Archive',
             subtitle: 'Crisp whites & cool clean contrast',
           ),
+          PrintPaperInfo(
+            id: 'neutral_scan',
+            name: 'Neutral Scan',
+            subtitle: 'Flat scanner balance without tint',
+          ),
         ],
         presets: [
+          LookPreset(
+            id: 'builtin_neutral',
+            name: 'Neutral',
+            stockId: 'neutral',
+            paperId: 'neutral_scan',
+            builtIn: true,
+            dirCouplers: 0,
+            halation: 0,
+            grain: 0,
+          ),
           LookPreset(
             id: 'builtin_portra_400',
             name: 'Kodak Portra 400',
