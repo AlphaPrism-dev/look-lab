@@ -2,7 +2,11 @@
 //! Film recipes use `source = None`. ARRI Rec.709 and wide-gamut use the
 //! S-Log3 / S-Gamut3.Cine sample set. Wide gamut also scales chroma near the rail.
 
-use bionz_core::{apply_ycc, matrix_codes, round_code, ycc_to_rgb, OraclePreset, Profile};use bionz_preset::{sample_cube, Cube};
+use bionz_core::{
+    apply_ycc_with_transfer, decode_matrix_channel, encode_matrix_channel, matrix_codes_with_transfer,
+    round_code, ycc_to_rgb, MatrixInputTransfer, OraclePreset, Profile,
+};
+use bionz_preset::{sample_cube, Cube};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -575,6 +579,11 @@ pub fn decompose_with(
     source_slog3: bool,
     edge_compression: f64,
 ) -> (OraclePreset, FitReport) {
+    let transfer = if source_slog3 {
+        MatrixInputTransfer::Slog3
+    } else {
+        MatrixInputTransfer::Srgb
+    };
     let (samples, weight) = if source_slog3 {
         source_samples()
     } else {
@@ -608,19 +617,52 @@ pub fn decompose_with(
     }
     let gamma0 = gamma_table(&neutral, profile);
     let preset0 = OraclePreset { gamma: gamma0.clone(), matrix: [0; 9], delta: vec![] };
-    let g_codes = bionz_core::gamma_codes(&preset0, profile, &samples);
     let mut a_rows = Vec::new();
     let mut b_cols = [Vec::new(), Vec::new(), Vec::new()];
-    for (i, px) in g_codes.chunks(3).enumerate() {
-        let scale = profile.gamma_max_val as f64;
-        let g0 = px[0] as f64 / scale;
-        let g1 = px[1] as f64 / scale;
-        let g2 = px[2] as f64 / scale;
-        let unclipped = target[i * 3] > 0.005 && target[i * 3] < 0.995 && target[i * 3 + 1] > 0.005 && target[i * 3 + 1] < 0.995 && target[i * 3 + 2] > 0.005 && target[i * 3 + 2] < 0.995;
-        let w = (weight[i] * if unclipped { 1.0f64 } else { 0.0 }).sqrt();
-        a_rows.push([w * (g0 - g2), w * (g1 - g2)]);
-        for c in 0..3 {
-            b_cols[c].push(w * (target[i * 3 + c].clamp(0.0, 1.0) - g2));
+    if profile.matrix_before_gamma {
+        let g0: Vec<f64> = gamma0
+            .iter()
+            .enumerate()
+            .map(|(i, v)| *v as f64 / profile.gamma_max_val as f64 + i as f64 * 1e-10)
+            .collect();
+        for (i, px) in samples.chunks(3).enumerate() {
+            let t = [
+                target[i * 3].clamp(0.0, 1.0),
+                target[i * 3 + 1].clamp(0.0, 1.0),
+                target[i * 3 + 2].clamp(0.0, 1.0),
+            ];
+            let t_inv = [interp(t[0], &g0, &x), interp(t[1], &g0, &x), interp(t[2], &g0, &x)];
+            let in_lin = [
+                decode_matrix_channel(px[0], transfer),
+                decode_matrix_channel(px[1], transfer),
+                decode_matrix_channel(px[2], transfer),
+            ];
+            let tgt_lin = [
+                decode_matrix_channel(t_inv[0], transfer),
+                decode_matrix_channel(t_inv[1], transfer),
+                decode_matrix_channel(t_inv[2], transfer),
+            ];
+            let unclipped = t.iter().all(|&v| v > 0.005 && v < 0.995)
+                && t_inv.iter().all(|&v| v > 0.005 && v < 0.995);
+            let w = (weight[i] * if unclipped { 1.0f64 } else { 0.0 }).sqrt();
+            a_rows.push([w * (in_lin[0] - in_lin[2]), w * (in_lin[1] - in_lin[2])]);
+            for c in 0..3 {
+                b_cols[c].push(w * (tgt_lin[c] - in_lin[2]));
+            }
+        }
+    } else {
+        let g_codes = bionz_core::gamma_codes(&preset0, profile, &samples);
+        for (i, px) in g_codes.chunks(3).enumerate() {
+            let scale = profile.gamma_max_val as f64;
+            let g0 = px[0] as f64 / scale;
+            let g1 = px[1] as f64 / scale;
+            let g2 = px[2] as f64 / scale;
+            let unclipped = target[i * 3] > 0.005 && target[i * 3] < 0.995 && target[i * 3 + 1] > 0.005 && target[i * 3 + 1] < 0.995 && target[i * 3 + 2] > 0.005 && target[i * 3 + 2] < 0.995;
+            let w = (weight[i] * if unclipped { 1.0f64 } else { 0.0 }).sqrt();
+            a_rows.push([w * (g0 - g2), w * (g1 - g2)]);
+            for c in 0..3 {
+                b_cols[c].push(w * (target[i * 3 + c].clamp(0.0, 1.0) - g2));
+            }
         }
     }
     let mut coeff = [[0.0; 2]; 3];
@@ -673,7 +715,7 @@ pub fn decompose_with(
         ];
         let matrix = matrix_from(&first, profile);
         let preset = OraclePreset { gamma: gamma.clone(), matrix, delta: vec![] };
-        let codes = matrix_codes(&preset, profile, &samples);
+        let codes = matrix_codes_with_transfer(&preset, profile, &samples, transfer);
         let mid: Vec<f64> = codes.iter().map(|c| *c as f64 / profile.gamma_max_val as f64).collect();
         let mid_ycc = bionz_core::rgb_to_ycc(&mid, profile);
         let lo = profile.delta_range[0] as f64;
@@ -746,8 +788,8 @@ pub fn decompose_with(
     let matrix = best.2;
     let nodes = lut_nodes(profile);
     let preset_base = OraclePreset { gamma: gamma.clone(), matrix, delta: vec![0; profile.n_nodes() * 3] };
-    let signal = signal_for_nodes(&nodes, &preset_base, profile);
-    let reached = apply_ycc(&preset_base, profile, &signal);
+    let signal = signal_for_nodes(&nodes, &preset_base, profile, transfer);
+    let reached = apply_ycc_with_transfer(&preset_base, profile, &signal, transfer);
     let target_nodes = sample(&signal);
     let target_nodes_ycc = bionz_core::rgb_to_ycc(
         &target_nodes.iter().map(|v| v.clamp(0.0, 1.0)).collect::<Vec<_>>(),
@@ -764,9 +806,9 @@ pub fn decompose_with(
             }
         }
     }
-    let delta = fit_nodes(&samples, &target_ycc, &weight, &seed, &preset_base, profile, edge_compression);
+    let delta = fit_nodes(&samples, &target_ycc, &weight, &seed, &preset_base, profile, edge_compression, transfer);
     let preset = OraclePreset { gamma, matrix, delta: delta.clone() };
-    let report = score_with(sample, &preset, profile);
+    let report = score_with(sample, &preset, profile, transfer);
     (preset, report)
 }
 
@@ -797,7 +839,12 @@ fn lut_nodes(profile: &Profile) -> Vec<f64> {
     nodes
 }
 
-fn signal_for_nodes(nodes: &[f64], preset: &OraclePreset, profile: &Profile) -> Vec<f64> {
+fn signal_for_nodes(
+    nodes: &[f64],
+    preset: &OraclePreset,
+    profile: &Profile,
+    transfer: MatrixInputTransfer,
+) -> Vec<f64> {
     let rgb = ycc_to_rgb(nodes, profile);
     let inv = invert_q10(&preset.matrix, profile.matrix_q as f64);
     let x = linspace(profile.gamma_size);
@@ -805,9 +852,26 @@ fn signal_for_nodes(nodes: &[f64], preset: &OraclePreset, profile: &Profile) -> 
     let mut signal = Vec::new();
     for px in rgb.chunks(3) {
         let clipped = [px[0].clamp(0.0, 1.0), px[1].clamp(0.0, 1.0), px[2].clamp(0.0, 1.0)];
-        for c in 0..3 {
-            let v = clipped[0] * inv[c][0] + clipped[1] * inv[c][1] + clipped[2] * inv[c][2];
-            signal.push(interp(v, &g, &x));
+        if profile.matrix_before_gamma {
+            let u_mat = [
+                interp(clipped[0], &g, &x),
+                interp(clipped[1], &g, &x),
+                interp(clipped[2], &g, &x),
+            ];
+            let lin_mat = [
+                decode_matrix_channel(u_mat[0], transfer),
+                decode_matrix_channel(u_mat[1], transfer),
+                decode_matrix_channel(u_mat[2], transfer),
+            ];
+            for c in 0..3 {
+                let lin_in = lin_mat[0] * inv[c][0] + lin_mat[1] * inv[c][1] + lin_mat[2] * inv[c][2];
+                signal.push(encode_matrix_channel(lin_in, transfer));
+            }
+        } else {
+            for c in 0..3 {
+                let v = clipped[0] * inv[c][0] + clipped[1] * inv[c][1] + clipped[2] * inv[c][2];
+                signal.push(interp(v, &g, &x));
+            }
         }
     }
     signal
@@ -830,8 +894,17 @@ fn invert_q10(matrix: &[i16; 9], q: f64) -> [[f64; 3]; 3] {
     ]
 }
 
-fn fit_nodes(samples: &[f64], target_ycc: &[f64], weight: &[f64], seed: &[f64], preset: &OraclePreset, profile: &Profile, edge_compression: f64) -> Vec<i8> {
-    let codes = matrix_codes(preset, profile, samples);
+fn fit_nodes(
+    samples: &[f64],
+    target_ycc: &[f64],
+    weight: &[f64],
+    seed: &[f64],
+    preset: &OraclePreset,
+    profile: &Profile,
+    edge_compression: f64,
+    transfer: MatrixInputTransfer,
+) -> Vec<i8> {
+    let codes = matrix_codes_with_transfer(preset, profile, samples, transfer);
     let mid: Vec<f64> = codes.iter().map(|c| *c as f64 / profile.gamma_max_val as f64).collect();
     let mid_ycc = bionz_core::rgb_to_ycc(&mid, profile);
     let lo = profile.delta_range[0] as f64;
@@ -968,10 +1041,15 @@ fn project(raw: &[f64], lo: f64, hi: f64) -> Vec<f64> {
 
 #[cfg(test)]
 fn score(cube: &Cube, preset: &OraclePreset, profile: &Profile) -> FitReport {
-    score_with(&|u| sample_cube(cube, u), preset, profile)
+    score_with(&|u| sample_cube(cube, u), preset, profile, MatrixInputTransfer::Srgb)
 }
 
-fn score_with(sample: &dyn Fn(&[f64]) -> Vec<f64>, preset: &OraclePreset, profile: &Profile) -> FitReport {
+fn score_with(
+    sample: &dyn Fn(&[f64]) -> Vec<f64>,
+    preset: &OraclePreset,
+    profile: &Profile,
+    transfer: MatrixInputTransfer,
+) -> FitReport {
     let axis = linspace(9);
     let mut u = Vec::new();
     for b in &axis {
@@ -982,7 +1060,7 @@ fn score_with(sample: &dyn Fn(&[f64]) -> Vec<f64>, preset: &OraclePreset, profil
         }
     }
     let reference = sample(&u);
-    let ycc = apply_ycc(preset, profile, &u);
+    let ycc = apply_ycc_with_transfer(preset, profile, &u, transfer);
     let rgb = ycc_to_rgb(&ycc, profile);
     let mut de = Vec::new();
     for (a, b) in reference.chunks(3).zip(rgb.chunks(3)) {
@@ -1118,8 +1196,8 @@ mod tests {
         let matrix: Vec<i16> = golden["matrix_i16"].as_array().unwrap().iter().map(|v| v.as_i64().unwrap() as i16).collect();
         let delta: Vec<i8> = golden["delta_i8"].as_array().unwrap().iter().map(|v| v.as_i64().unwrap() as i8).collect();
         let golden_preset = OraclePreset { gamma, matrix: matrix.as_slice().try_into().unwrap(), delta };
-        let golden_score = score_with(&sample_arri_rec709, &golden_preset, &profile);
-        let rust_score = score_with(&sample_arri_rec709, &preset, &profile);
+        let golden_score = score_with(&sample_arri_rec709, &golden_preset, &profile, MatrixInputTransfer::Slog3);
+        let rust_score = score_with(&sample_arri_rec709, &preset, &profile, MatrixInputTransfer::Slog3);
         assert!(
             rust_score.mean_de76 <= golden_score.mean_de76 + 1e-6,
             "ARRI mean {:.6} vs python {:.6}",
@@ -1182,8 +1260,8 @@ mod tests {
         let matrix: Vec<i16> = golden["matrix_i16"].as_array().unwrap().iter().map(|v| v.as_i64().unwrap() as i16).collect();
         let delta: Vec<i8> = golden["delta_i8"].as_array().unwrap().iter().map(|v| v.as_i64().unwrap() as i8).collect();
         let golden_preset = OraclePreset { gamma, matrix: matrix.as_slice().try_into().unwrap(), delta };
-        let golden_score = score_with(&sample_arri_wide, &golden_preset, &profile);
-        let rust_score = score_with(&sample_arri_wide, &preset, &profile);
+        let golden_score = score_with(&sample_arri_wide, &golden_preset, &profile, MatrixInputTransfer::Slog3);
+        let rust_score = score_with(&sample_arri_wide, &preset, &profile, MatrixInputTransfer::Slog3);
         assert!(
             rust_score.mean_de76 <= golden_score.mean_de76 + 1e-6,
             "wide mean {:.6} vs python {:.6}",
@@ -1358,6 +1436,71 @@ mod tests {
         for k in 1..96 {
             assert!(fit.ec[k] >= fit.ec[k - 1]);
         }
+    }
+
+    #[test]
+    fn pre_gamma_decompose_matches_hardware_and_prevents_yellow_blowup() {
+        // Synthetic display-referred target cube with chromatic warmth and green/blue crosstalk
+        // (similar to film-look matrices where positive G->B in display space would blow up
+        // saturated yellows when executed pre-gamma on BIONZ X hardware).
+        let recipe = Recipe {
+            name: "Classic Chrome".into(),
+            shadow_toe: -0.18,
+            mid_contrast: 1.15,
+            crossover: 0.28,
+            highlight_rolloff: 0.38,
+            shoulder: 0.25,
+            white_ceiling: 0.985,
+            saturation: 0.85,
+            red_amber: 0.08,
+            green_olive: 0.08,
+            blue_cyan: 0.16,
+            highlight_desat: 0.35,
+            ..Recipe::default_for_test()
+        };
+        let cube = recipe_cube(&recipe, 17);
+        let hw_profile = Profile::a6400();
+        assert!(hw_profile.matrix_before_gamma);
+        let mut legacy_profile = hw_profile.clone();
+        legacy_profile.matrix_before_gamma = false;
+
+        let (hw_preset, hw_report) = decompose(&cube, &hw_profile);
+        let (legacy_preset, _) = decompose(&cube, &legacy_profile);
+
+        // Matrix rows sum to 1024 (neutral preservation), gamma is monotone, zero rail nodes.
+        for r in 0..3 {
+            let sum = hw_preset.matrix[r * 3] as i32
+                + hw_preset.matrix[r * 3 + 1] as i32
+                + hw_preset.matrix[r * 3 + 2] as i32;
+            assert_eq!(sum, 1024, "row {r} sum {sum} != 1024");
+        }
+        assert!(hw_preset.gamma.windows(2).all(|w| w[1] >= w[0]));
+        assert_eq!(hw_report.at_rail_nodes, 0);
+
+        // Evaluate BOTH fits on the real hardware pre-gamma pipeline.
+        let hw_on_hw = score(&cube, &hw_preset, &hw_profile);
+        let legacy_on_hw = score(&cube, &legacy_preset, &hw_profile);
+        assert!(
+            hw_on_hw.mean_de76 < 1.5,
+            "pre-gamma fit should match target closely on hardware: mean dE76={:.3}",
+            hw_on_hw.mean_de76
+        );
+        assert!(
+            legacy_on_hw.mean_de76 > hw_on_hw.mean_de76 * 2.5,
+            "legacy post-gamma fit ({:.3}) should degrade markedly on pre-gamma hardware vs fixed fit ({:.3})",
+            legacy_on_hw.mean_de76,
+            hw_on_hw.mean_de76
+        );
+
+        // Check ColorChecker Patch 16 (Yellow) specifically: sRGB [0.9056, 0.7810, 0.1190].
+        let yellow = [0.9056, 0.7810, 0.1190];
+        let tgt = sample_cube(&cube, &yellow);
+        let hw_rgb = ycc_to_rgb(&apply_ycc_with_transfer(&hw_preset, &hw_profile, &yellow, MatrixInputTransfer::Srgb), &hw_profile);
+        let legacy_rgb = ycc_to_rgb(&apply_ycc_with_transfer(&legacy_preset, &hw_profile, &yellow, MatrixInputTransfer::Srgb), &hw_profile);
+        let err_hw = (hw_rgb[2] - tgt[2]).abs();
+        let err_legacy = (legacy_rgb[2] - tgt[2]).abs();
+        assert!(err_hw < 0.03, "yellow B error too high on fixed fit: {err_hw:.4} (got {:.4} vs {:.4})", hw_rgb[2], tgt[2]);
+        assert!(err_legacy > err_hw * 2.0, "legacy yellow B error {err_legacy:.4} should exceed fixed {err_hw:.4}");
     }
 }
 

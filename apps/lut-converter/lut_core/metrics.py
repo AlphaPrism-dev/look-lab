@@ -35,7 +35,7 @@ def evaluate(cube, preset, profile, source, grid=33, video_range="legal",
 
     def errors(samples):
         ref = np.clip(cube.sample(samples), 0, 1)
-        ycc = apply_ycc(preset, profile, samples, interpolation)
+        ycc = apply_ycc(preset, profile, samples, interpolation, source=source)
         app = simulate_8bit(ycc, profile, video_range)
         if alexa:
             return delta_e00(display_rgb_to_lab(cube.display(ref), "gamma24-rec709"),
@@ -49,17 +49,17 @@ def evaluate(cube, preset, profile, source, grid=33, video_range="legal",
     suites = {name: errors(values) for name, values in samples.items()}
     diagnostics = {}
     if alexa:
-        ycc = apply_ycc(preset, profile, np.concatenate(list(samples.values())), interpolation)
+        ycc = apply_ycc(preset, profile, np.concatenate(list(samples.values())), interpolation, source=source)
         rgb = ycc_to_rgb(ycc, profile)
         skin = samples["skin_tones"]
         skin_ref = display_rgb_to_lab(cube.display(cube.sample(skin)), "gamma24-rec709")
         skin_sim = display_rgb_to_lab(cube.display(simulate_8bit(
-            apply_ycc(preset, profile, skin, interpolation), profile, video_range)), "gamma24-rec709")
+            apply_ycc(preset, profile, skin, interpolation, source=source), profile, video_range)), "gamma24-rec709")
         hue_ref = np.degrees(np.arctan2(skin_ref[:, 2], skin_ref[:, 1]))
         hue_sim = np.degrees(np.arctan2(skin_sim[:, 2], skin_sim[:, 1]))
         hue = np.abs((hue_sim - hue_ref + 180) % 360 - 180)
         gray = samples["gray_gradient"]
-        gray_ycc = apply_ycc(preset, profile, gray, interpolation)
+        gray_ycc = apply_ycc(preset, profile, gray, interpolation, source=source)
         gray_rgb = simulate_8bit(gray_ycc, profile, video_range)
         gray_lab = display_rgb_to_lab(cube.display(gray_rgb), "gamma24-rec709")
         gray_y, _ = encode_8bit(gray_ycc, profile, video_range)

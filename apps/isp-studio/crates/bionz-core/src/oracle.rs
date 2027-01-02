@@ -52,7 +52,92 @@ pub fn gamma_codes(preset: &OraclePreset, profile: &Profile, u: &[f64]) -> Vec<i
     out
 }
 
-pub fn matrix_codes(preset: &OraclePreset, profile: &Profile, rgb: &[f64]) -> Vec<i64> {
+/// Input transfer encoding of normalized `[0, 1]` triples when `Profile::matrix_before_gamma`
+/// runs the Q10 3x3 color matrix in linear light before the 1D gamma table.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MatrixInputTransfer {
+    /// Display-referred sRGB input (Photo `.cube` LUTs and Film Sims recipes).
+    Srgb,
+    /// Scene-referred S-Log3 input (`S-Log3 / S-Gamut3.Cine` LUTs).
+    Slog3,
+    /// Already linear `[0, 1]` light before the 1D gamma table.
+    Linear,
+}
+
+pub fn srgb_eotf(v: f64) -> f64 {
+    let v = v.clamp(0.0, 1.0);
+    if v <= 0.04045 {
+        v / 12.92
+    } else {
+        ((v + 0.055) / 1.055).powf(2.4)
+    }
+}
+
+pub fn srgb_oetf(l: f64) -> f64 {
+    let l = l.clamp(0.0, 1.0);
+    if l <= 0.0031308 {
+        l * 12.92
+    } else {
+        1.055 * l.powf(1.0 / 2.4) - 0.055
+    }
+}
+
+pub fn slog3_encode(x: f64) -> f64 {
+    if x >= 0.01125 {
+        (420.0 + ((x + 0.01).max(1e-12) / 0.19).log10() * 261.5) / 1023.0
+    } else {
+        (x * (171.2102946929 - 95.0) / 0.01125 + 95.0) / 1023.0
+    }
+}
+
+pub fn slog3_decode(y: f64) -> f64 {
+    if y >= 171.2102946929 / 1023.0 {
+        10f64.powf((y * 1023.0 - 420.0) / 261.5) * 0.19 - 0.01
+    } else {
+        (y * 1023.0 - 95.0) * 0.01125 / (171.2102946929 - 95.0)
+    }
+}
+
+pub fn decode_matrix_channel(v: f64, transfer: MatrixInputTransfer) -> f64 {
+    let v = v.clamp(0.0, 1.0);
+    match transfer {
+        MatrixInputTransfer::Srgb => srgb_eotf(v),
+        MatrixInputTransfer::Slog3 => slog3_decode(v),
+        MatrixInputTransfer::Linear => v,
+    }
+}
+
+pub fn encode_matrix_channel(lin: f64, transfer: MatrixInputTransfer) -> f64 {
+    match transfer {
+        MatrixInputTransfer::Srgb => srgb_oetf(lin),
+        MatrixInputTransfer::Slog3 => slog3_encode(lin).clamp(0.0, 1.0),
+        MatrixInputTransfer::Linear => lin.clamp(0.0, 1.0),
+    }
+}
+
+pub fn matrix_codes_with_transfer(
+    preset: &OraclePreset,
+    profile: &Profile,
+    rgb: &[f64],
+    transfer: MatrixInputTransfer,
+) -> Vec<i64> {
+    if profile.matrix_before_gamma {
+        let q = profile.matrix_q as f64;
+        let m: [f64; 9] = preset.matrix.map(|v| v as f64 / q);
+        let mut u_mat = Vec::with_capacity(rgb.len());
+        for px in rgb.chunks(3) {
+            let lin = [
+                decode_matrix_channel(px[0], transfer),
+                decode_matrix_channel(px[1], transfer),
+                decode_matrix_channel(px[2], transfer),
+            ];
+            for row in 0..3 {
+                let acc = lin[0] * m[row * 3] + lin[1] * m[row * 3 + 1] + lin[2] * m[row * 3 + 2];
+                u_mat.push(encode_matrix_channel(acc, transfer));
+            }
+        }
+        return gamma_codes(preset, profile, &u_mat);
+    }
     let gamma = gamma_codes(preset, profile, rgb);
     let q = profile.matrix_q;
     let mut out = Vec::with_capacity(gamma.len());
@@ -66,6 +151,10 @@ pub fn matrix_codes(preset: &OraclePreset, profile: &Profile, rgb: &[f64]) -> Ve
         }
     }
     out
+}
+
+pub fn matrix_codes(preset: &OraclePreset, profile: &Profile, rgb: &[f64]) -> Vec<i64> {
+    matrix_codes_with_transfer(preset, profile, rgb, MatrixInputTransfer::Srgb)
 }
 
 fn np_interp(x: f64, xp: &[f64], fp: &[f64]) -> f64 {
@@ -160,8 +249,13 @@ pub fn trilinear(table: &[f64], dims: [usize; 3], channels: usize, fi: &[f64]) -
     out
 }
 
-pub fn apply_ycc(preset: &OraclePreset, profile: &Profile, u: &[f64]) -> Vec<f64> {
-    let codes = matrix_codes(preset, profile, u);
+pub fn apply_ycc_with_transfer(
+    preset: &OraclePreset,
+    profile: &Profile,
+    u: &[f64],
+    transfer: MatrixInputTransfer,
+) -> Vec<f64> {
+    let codes = matrix_codes_with_transfer(preset, profile, u, transfer);
     let mid: Vec<f64> = codes.iter().map(|c| *c as f64 / profile.gamma_max_val as f64).collect();
     let ycc = rgb_to_ycc(&mid, profile);
     let lo = profile.delta_range[0] as f64;
@@ -170,6 +264,10 @@ pub fn apply_ycc(preset: &OraclePreset, profile: &Profile, u: &[f64]) -> Vec<f64
     let fi = lut_index(&ycc, profile);
     let delta = trilinear(&table, profile.grid(), 3, &fi);
     ycc.iter().zip(delta).map(|(a, b)| a + b).collect()
+}
+
+pub fn apply_ycc(preset: &OraclePreset, profile: &Profile, u: &[f64]) -> Vec<f64> {
+    apply_ycc_with_transfer(preset, profile, u, MatrixInputTransfer::Srgb)
 }
 
 pub fn encode_8bit(ycc: &[f64], width: usize, height: usize, profile: &Profile, legal: bool, chroma_420: bool) -> (Vec<u8>, Vec<u8>) {
@@ -313,6 +411,43 @@ mod tests {
         let expect = decode_hex(stages["pack_esram_hex"].as_str().unwrap());
         let got: Vec<u8> = words.iter().flat_map(|w| w.to_le_bytes()).collect();
         assert_eq!(got, expect);
+    }
+
+    #[test]
+    fn pre_gamma_oracle_amplifies_yellow_blue_crosstalk_and_keeps_neutral_and_slog3_identity() {
+        let pre = Profile::a6400();
+        assert!(pre.matrix_before_gamma);
+        let mut post = pre.clone();
+        post.matrix_before_gamma = false;
+
+        let gamma: Vec<u16> = (0..pre.gamma_size)
+            .map(|i| round_code(i as f64 / (pre.gamma_size - 1) as f64 * pre.gamma_max_val as f64) as u16)
+            .collect();
+        let matrix = [1024i16, 0, 0, 0, 1024, 0, 0, 116, 908];
+        let preset = OraclePreset { gamma: gamma.clone(), matrix, delta: vec![0; pre.n_nodes() * 3] };
+
+        // ColorChecker Patch 16 (Yellow) in sRGB: [0.9056, 0.7810, 0.1190]
+        // plus neutral gray [0.5, 0.5, 0.5].
+        let u = [0.9056, 0.7810, 0.1190, 0.5, 0.5, 0.5];
+        let c_pre = matrix_codes(&preset, &pre, &u);
+        let c_post = matrix_codes(&preset, &post, &u);
+        let b_pre = c_pre[2] as f64 / pre.gamma_max_val as f64;
+        let b_post = c_post[2] as f64 / post.gamma_max_val as f64;
+        // Pre-gamma +116/1024 G->B produces B ~= 0.305 after sRGB OETF vs ~0.194 post-gamma.
+        assert!(b_pre > 0.29 && b_pre < 0.33, "pre-gamma yellow B = {b_pre:.4}");
+        assert!(b_post > 0.17 && b_post < 0.22, "post-gamma yellow B = {b_post:.4}");
+        assert!(b_pre - b_post > 0.09);
+        // Neutral gray stays strictly neutral and matches across both orders.
+        assert_eq!(c_pre[3], c_pre[4]);
+        assert_eq!(c_pre[4], c_pre[5]);
+        assert_eq!(&c_pre[3..6], &c_post[3..6]);
+
+        // S-Log3 identity matrix must round-trip the full [0, 1] code range including < 95/1023.
+        let id_preset = OraclePreset { gamma, matrix: [1024, 0, 0, 0, 1024, 0, 0, 0, 1024], delta: vec![] };
+        let slog_u = [0.0, 0.03, 0.09, 0.41, 0.75, 1.0];
+        let got = matrix_codes_with_transfer(&id_preset, &pre, &slog_u, MatrixInputTransfer::Slog3);
+        let want = gamma_codes(&id_preset, &pre, &slog_u);
+        assert_eq!(got, want);
     }
 }
 

@@ -84,10 +84,15 @@ def test_verified_wire_layout_known_offsets():
 def test_q10_and_legal_and_full_420_codes():
     from lut_core.model import Preset, encode_8bit, matrix_stage, simulate_8bit
     from dataclasses import replace
-    profile = replace(P, gamma_size=2, gamma_max_val=8)
+    # Legacy post-gamma Q10 integer matrix rounding
+    legacy = replace(P, gamma_size=2, gamma_max_val=8, matrix_before_gamma=False)
     p = Preset(np.array([0, 8]), np.array([[512, 512, 0], [-1024, 2048, 0], [2048, 0, -1024]]), None)
-    np.testing.assert_array_equal(matrix_stage(p, profile, np.array([0.5, 0.375, 0])), [0.5, 0.25, 1])
-    np.testing.assert_array_equal(matrix_stage(p, profile, np.array([1, 0, 0])), [0.5, 0, 1])
+    np.testing.assert_array_equal(matrix_stage(p, legacy, np.array([0.5, 0.375, 0])), [0.5, 0.25, 1])
+    np.testing.assert_array_equal(matrix_stage(p, legacy, np.array([1, 0, 0])), [0.5, 0, 1])
+    # Pre-gamma linear input transfer reproduces the same Q10 projection on linear codes
+    linear_prof = replace(P, gamma_size=2, gamma_max_val=8, matrix_before_gamma=True)
+    np.testing.assert_array_equal(matrix_stage(p, linear_prof, np.array([0.5, 0.375, 0]), source="linear"), [0.5, 0.25, 1])
+    np.testing.assert_array_equal(matrix_stage(p, linear_prof, np.array([1, 0, 0]), source="linear"), [0.5, 0, 1])
     ycc = np.zeros((3, 3, 3))
     ycc[:, 1, 0] = 256
     ycc[0, 0, 1] = 128
@@ -310,3 +315,42 @@ def test_alexa35_lut_is_applied_and_digest_checked():
         sample = np.asarray([[0.33, 0.43, 0.49]])
         np.testing.assert_allclose(wide.display(wide.sample(sample)), baked.sample(sample))
         assert wide.provenance()["display_lut_sha256"] == digest
+
+
+def test_pre_gamma_matrix_order_amplifies_shadow_crosstalk_and_fits_accurately():
+    from dataclasses import replace
+    from lut_core.color import delta_e76, display_rgb_to_lab
+    from lut_core.decompose import decompose
+    from lut_core.model import Preset, matrix_stage
+
+    assert P.matrix_before_gamma is True
+    legacy = replace(P, matrix_before_gamma=False)
+    gamma = np.rint(np.linspace(0, P.gamma_max_val, P.gamma_size)).astype(np.uint16)
+    mat = np.array([[1024, 0, 0], [0, 1024, 0], [0, 116, 908]], dtype=np.int16)
+    preset = Preset(gamma, mat, np.zeros((*P.grid, 3), dtype=np.int8))
+
+    # ColorChecker Patch 16 (Yellow) sRGB + neutral gray
+    u = np.array([[0.9056, 0.7810, 0.1190], [0.5, 0.5, 0.5]])
+    y_pre = matrix_stage(preset, P, u)
+    y_post = matrix_stage(preset, legacy, u)
+    assert y_pre[0, 2] > 0.29 and y_post[0, 2] < 0.22
+    assert y_pre[0, 2] - y_post[0, 2] > 0.09
+    np.testing.assert_allclose(y_pre[1], y_post[1], atol=1 / P.gamma_max_val)
+
+    # Display-referred desaturated look cube: fitting with pre-gamma order reproduces
+    # hardware execution accurately with zero rail nodes, while legacy post-gamma fit drifts.
+    M_disp = np.array([[0.92, 0.08, 0.0], [0.04, 0.90, 0.06], [0.02, 0.14, 0.84]])
+    cube = make_cube(lambda x: np.clip(x @ M_disp.T, 0, 1), n=17)
+    p_hw, rep_hw = decompose(cube, P, source=None)
+    p_leg, _ = decompose(cube, legacy, source=None)
+    assert rep_hw["at_rail_nodes"] == 0
+    assert (p_hw.matrix.sum(axis=1) == P.matrix_q).all()
+
+    ax = np.linspace(0, 1, 9)
+    grid = np.stack(np.meshgrid(ax, ax, ax, indexing="ij"), -1).reshape(-1, 3)
+    ref_lab = display_rgb_to_lab(cube.sample(grid), "srgb")
+    de_hw = delta_e76(ref_lab, display_rgb_to_lab(np.clip(apply_preset(p_hw, P, grid), 0, 1), "srgb")).mean()
+    de_leg_on_hw = delta_e76(ref_lab, display_rgb_to_lab(np.clip(apply_preset(p_leg, P, grid), 0, 1), "srgb")).mean()
+    assert de_hw < 1.5, f"pre-gamma fit mean dE76 too high: {de_hw:.3f}"
+    assert de_leg_on_hw > de_hw * 3.0, f"expected legacy drift on pre-gamma HW: {de_leg_on_hw:.3f} vs {de_hw:.3f}"
+

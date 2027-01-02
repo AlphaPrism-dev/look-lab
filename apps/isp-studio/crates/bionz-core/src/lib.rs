@@ -15,8 +15,10 @@ pub use integer::{
     IspRouting, LabMode, RgbI, StageTap, YccI, EC_RECORD31_EXPONENTS, STILL_STANDARD_FC,
 };
 pub use oracle::{
-    apply_ycc, encode_8bit, gamma_codes, matrix_codes, np_rint, pack_esram_words, rgb_to_ycc,
-    round_code, trilinear, ycc_to_rgb, OraclePreset,
+    apply_ycc, apply_ycc_with_transfer, decode_matrix_channel, encode_8bit, encode_matrix_channel,
+    gamma_codes, matrix_codes, matrix_codes_with_transfer, np_rint, pack_esram_words, rgb_to_ycc,
+    round_code, slog3_decode, slog3_encode, srgb_eotf, srgb_oetf, trilinear, ycc_to_rgb,
+    MatrixInputTransfer, OraclePreset,
 };
 pub use profile::Profile;
 
@@ -52,8 +54,8 @@ const STAGES: [StageInfo; 16] = [
     StageInfo { index: 6, name: "Camera to working RGB", badge: Badge::Modeled, note: "The Color Mode Q10 table is verified. The input domain is modeled." },
     StageInfo { index: 7, name: "EC gamma", badge: Badge::Assumed, note: "Knot format and live values are verified. The input scale is an assumption." },
     StageInfo { index: 8, name: "FC gamma", badge: Badge::Modeled, note: "96 halfwords. Order relative to EC is switchable because it is open." },
-    StageInfo { index: 9, name: "Matrix A0/A1/B2", badge: Badge::Modeled, note: "Q10 (sum + 512) >> 10, then clamp." },
-    StageInfo { index: 10, name: "Matrix-stage gain", badge: Badge::Assumed, note: "The replayed math is verified. Movie applicability is an assumption." },
+    StageInfo { index: 9, name: "Matrix A0/A1/B2", badge: Badge::Modeled, note: "Q10 (sum + 512) >> 10, then clamp. Runs pre-gamma in linear light by default (switchable via matrix_before_gamma)." },
+    StageInfo { index: 10, name: "Matrix-stage gain", badge: Badge::Assumed, note: "The replayed math is verified; moves with Matrix A0/A1/B2. Movie applicability is an assumption." },
     StageInfo { index: 11, name: "RGB to YCbCr", badge: Badge::Modeled, note: "BT.709 with Y in [0, 256] and chroma in [-128, 128]." },
     StageInfo { index: 12, name: "Residual 5x9x9 LUT", badge: Badge::Modeled, note: "Layout and eSRAM permutation are verified. Interpolation is modeled." },
     StageInfo { index: 13, name: "Detail", badge: Badge::Modeled, note: "Optional 3x3 from a local hash-checked kernel. Identity when bypassed." },
@@ -66,6 +68,7 @@ const STAGES: [StageInfo; 16] = [
 pub struct StageSwitch {
     pub bypass: [bool; 16],
     pub fc_before_ec: bool,
+    pub matrix_before_gamma: bool,
     pub ec_input_full_scale: i32,
     pub demosaic: Demosaic,
 }
@@ -75,6 +78,7 @@ impl Default for StageSwitch {
         Self {
             bypass: [false; 16],
             fc_before_ec: false,
+            matrix_before_gamma: true,
             ec_input_full_scale: 8191,
             demosaic: Demosaic::Bilinear,
         }

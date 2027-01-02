@@ -1,5 +1,9 @@
 use serde::Deserialize;
 
+fn default_matrix_before_gamma() -> bool {
+    true
+}
+
 #[derive(Clone, Debug, Deserialize)]
 pub struct Profile {
     pub name: String,
@@ -14,6 +18,8 @@ pub struct Profile {
     pub ycc_kr_kb: Vec<f64>,
     pub y_scale: f64,
     pub output_space: String,
+    #[serde(default = "default_matrix_before_gamma")]
+    pub matrix_before_gamma: bool,
 }
 
 impl Profile {

@@ -17,7 +17,7 @@ struct Params {
     d0: i32, d1: i32, d2: i32,
     d3: i32, d4: i32, d5: i32,
     d6: i32, d7: i32, d8: i32,
-    gain_level: i32, pad1: i32, pad2: i32, pad3: i32,
+    gain_level: i32, matrix_before_gamma: i32, pad2: i32, pad3: i32,
 }
 
 @group(0) @binding(0) var<storage, read> params: Params;
@@ -71,7 +71,7 @@ fn sample_ec(code: i32) -> i32 {
 
 fn sample_fc(code: i32) -> i32 {
     let maxv = max(params.gamma_max, 1);
-    return sample_curve(1, code * 1023 / maxv, 1023) * maxv / 1023;
+    return sample_curve(1, code, maxv) * maxv / 1023;
 }
 
 fn ycc_of(r: i32, g: i32, b: i32) -> vec3<i32> {
@@ -126,16 +126,32 @@ fn sample_lut(y: i32, cb: i32, cr: i32) -> vec3<i32> {
     return (acc + vec3<i32>(2048, 2048, 2048)) >> vec3<u32>(12u, 12u, 12u);
 }
 
-fn develop(r_in: i32, g_in: i32, b_in: i32) -> vec3<i32> {
-    var r = r_in;
-    var g = g_in;
-    var b = b_in;
-    if (!bypass(5u)) {
-        let rr = q10(r, g, b, params.base0, params.base1, params.base2);
-        let gg = q10(r, g, b, params.base3, params.base4, params.base5);
-        let bb = q10(r, g, b, params.base6, params.base7, params.base8);
+fn apply_color_and_gain(rgb_in: vec3<i32>) -> vec3<i32> {
+    var r = rgb_in.x;
+    var g = rgb_in.y;
+    var b = rgb_in.z;
+    if (!bypass(8u)) {
+        let rr = q10(r, g, b, params.col0, params.col1, params.col2);
+        let gg = q10(r, g, b, params.col3, params.col4, params.col5);
+        let bb = q10(r, g, b, params.col6, params.col7, params.col8);
         r = rr; g = gg; b = bb;
     }
+    if (!bypass(9u) && params.gain_enable != 0) {
+        var gain = 256;
+        if (params.gain_level <= 4094) {
+            gain = clamp(0xFFF00 / max(4095 - params.gain_level, 1), 256, 511);
+        }
+        r = clamp(r * gain / 256, 0, params.gamma_max);
+        g = clamp(g * gain / 256, 0, params.gamma_max);
+        b = clamp(b * gain / 256, 0, params.gamma_max);
+    }
+    return vec3<i32>(r, g, b);
+}
+
+fn apply_gamma_stages(rgb_in: vec3<i32>) -> vec3<i32> {
+    var r = rgb_in.x;
+    var g = rgb_in.y;
+    var b = rgb_in.z;
     let scale = max(params.ec_full_scale, 1);
     let maxv = max(params.gamma_max, 1);
     if (params.fc_before_ec != 0) {
@@ -161,22 +177,28 @@ fn develop(r_in: i32, g_in: i32, b_in: i32) -> vec3<i32> {
             b = sample_fc(b);
         }
     }
-    if (!bypass(8u)) {
-        let rr = q10(r, g, b, params.col0, params.col1, params.col2);
-        let gg = q10(r, g, b, params.col3, params.col4, params.col5);
-        let bb = q10(r, g, b, params.col6, params.col7, params.col8);
+    return vec3<i32>(r, g, b);
+}
+
+fn develop(r_in: i32, g_in: i32, b_in: i32) -> vec3<i32> {
+    var r = r_in;
+    var g = g_in;
+    var b = b_in;
+    if (!bypass(5u)) {
+        let rr = q10(r, g, b, params.base0, params.base1, params.base2);
+        let gg = q10(r, g, b, params.base3, params.base4, params.base5);
+        let bb = q10(r, g, b, params.base6, params.base7, params.base8);
         r = rr; g = gg; b = bb;
     }
-    if (!bypass(9u) && params.gain_enable != 0) {
-        var gain = 256;
-        if (params.gain_level <= 4094) {
-            gain = clamp(0xFFF00 / max(4095 - params.gain_level, 1), 256, 511);
-        }
-        r = clamp(r * gain / 256, 0, params.gamma_max);
-        g = clamp(g * gain / 256, 0, params.gamma_max);
-        b = clamp(b * gain / 256, 0, params.gamma_max);
+    var rgb = vec3<i32>(r, g, b);
+    if (params.matrix_before_gamma != 0) {
+        rgb = apply_color_and_gain(rgb);
+        rgb = apply_gamma_stages(rgb);
+    } else {
+        rgb = apply_gamma_stages(rgb);
+        rgb = apply_color_and_gain(rgb);
     }
-    return vec3<i32>(r, g, b);
+    return rgb;
 }
 
 struct Finished {

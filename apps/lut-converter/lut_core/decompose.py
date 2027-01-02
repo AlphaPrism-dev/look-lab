@@ -7,7 +7,10 @@ import numpy as np
 
 from .color import lin709_to_source, typical_mask
 from .movie_gamma import gamma_fit_inputs
-from .model import gamma_codes, Preset, lut_indices, matrix_stage, rgb_to_ycc, ycc_to_rgb, round_code
+from .model import (
+    decode_matrix_input, encode_matrix_output, gamma_codes, Preset, lut_indices,
+    matrix_stage, rgb_to_ycc, ycc_to_rgb, round_code,
+)
 
 
 def _grid(*axes):
@@ -66,15 +69,27 @@ def _fit_samples(cube, profile, source):
     return samples, target, target_ycc, weight
 
 
-def _fit_base(cube, profile, samples, target, target_ycc, weight):
+def _fit_base(cube, profile, samples, target, target_ycc, weight, source):
     x = gamma_fit_inputs(profile)
     neutral = np.clip(cube.sample(np.repeat(x[:, None], 3, axis=1)).mean(axis=-1), 0, 1)
     gamma = _gamma(neutral, profile)
-    g = (gamma_codes(Preset(gamma, None, None), profile, samples) / profile.gamma_max_val
-         if profile.gamma_positions else np.interp(samples, x, gamma / profile.gamma_max_val))
-    unclipped = ((target > 0.005) & (target < 0.995)).all(-1)
-    a = g[:, :2] - g[:, [2]]
-    b = target - g[:, [2]]
+    if profile.matrix_before_gamma:
+        g0 = gamma / profile.gamma_max_val
+        t_inv_g = np.interp(target, g0 + np.arange(len(g0)) * 1e-10, x)
+        in_lin = decode_matrix_input(samples, source)
+        tgt_lin = decode_matrix_input(t_inv_g, source)
+        unclipped = (
+            ((target > 0.005) & (target < 0.995)).all(-1)
+            & ((t_inv_g > 0.005) & (t_inv_g < 0.995)).all(-1)
+        )
+        a = in_lin[:, :2] - in_lin[:, [2]]
+        b = tgt_lin - in_lin[:, [2]]
+    else:
+        g = (gamma_codes(Preset(gamma, None, None), profile, samples) / profile.gamma_max_val
+             if profile.gamma_positions else np.interp(samples, x, gamma / profile.gamma_max_val))
+        unclipped = ((target > 0.005) & (target < 0.995)).all(-1)
+        a = g[:, :2] - g[:, [2]]
+        b = target - g[:, [2]]
     w = np.sqrt(weight * unclipped)[:, None]
     if np.linalg.matrix_rank(a * w) == 2:
         coeff = np.linalg.lstsq(a * w, b * w, rcond=None)[0].T
@@ -86,7 +101,7 @@ def _fit_base(cube, profile, samples, target, target_ycc, weight):
                                     (0, *parameters[:3], 0))
         gamma = _gamma(curve, profile)
         matrix = _matrix(parameters[3:].reshape(3, 2), profile)
-        mid_ycc = rgb_to_ycc(matrix_stage(Preset(gamma, matrix, None), profile, samples), profile)
+        mid_ycc = rgb_to_ycc(matrix_stage(Preset(gamma, matrix, None), profile, samples, source=source), profile)
         residual = target_ycc - mid_ycc
         errors = residual * np.sqrt(weight[:, None])
         lo, hi = profile.delta_range
@@ -171,20 +186,25 @@ def decompose(cube, profile, source=None, edge_compression=0.0, interpolation="t
     if not 0 <= edge_compression <= 1:
         raise ValueError("edge_compression must be in [0, 1]")
     samples, target, target_ycc, weight = _fit_samples(cube, profile, source)
-    gamma, matrix, initial, final = _fit_base(cube, profile, samples, target, target_ycc, weight)
+    gamma, matrix, initial, final = _fit_base(cube, profile, samples, target, target_ycc, weight, source)
     nodes = _grid(profile.y_axis, profile.c_axis, profile.c_axis).reshape(-1, 3)
     mid = ycc_to_rgb(nodes, profile)
     oog = ((mid < -1e-6) | (mid > 1 + 1e-6)).any(axis=-1)
     x = gamma_fit_inputs(profile)
     g = gamma / profile.gamma_max_val
     inv = np.linalg.pinv(matrix.astype(float) / profile.matrix_q)
-    signal = np.interp(np.clip(mid, 0, 1) @ inv.T, g + np.arange(len(g)) * 1e-10, x)
-    reached = rgb_to_ycc(matrix_stage(Preset(gamma, matrix, None), profile, signal), profile)
+    if profile.matrix_before_gamma:
+        u_mat = np.interp(np.clip(mid, 0, 1), g + np.arange(len(g)) * 1e-10, x)
+        lin_mat = decode_matrix_input(u_mat, source)
+        signal = encode_matrix_output(lin_mat @ inv.T, source)
+    else:
+        signal = np.interp(np.clip(mid, 0, 1) @ inv.T, g + np.arange(len(g)) * 1e-10, x)
+    reached = rgb_to_ycc(matrix_stage(Preset(gamma, matrix, None), profile, signal, source=source), profile)
     seed = rgb_to_ycc(np.clip(cube.sample(signal), 0, 1), profile) - reached
     seed[oog] = 0
     edge = np.max(np.abs(nodes[:, 1:]), axis=-1)
     compression = 1 - edge_compression * np.clip((edge - 64) / 64, 0, 1)[:, None]
-    mid_ycc = rgb_to_ycc(matrix_stage(Preset(gamma, matrix, None), profile, samples), profile)
+    mid_ycc = rgb_to_ycc(matrix_stage(Preset(gamma, matrix, None), profile, samples, source=source), profile)
     raw, fitted = _node_fit(mid_ycc, target_ycc, weight, _project(seed, profile),
                             profile, compression, interpolation)
     lo, hi = profile.delta_range
