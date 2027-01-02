@@ -389,6 +389,21 @@ object SpektraFilmEngine {
         preset: LookPreset,
         fromTrueRaw: Boolean = true
     ): Bitmap {
+        val pixels = renderLinearPixels(linR, linG, linB, w, h, preset, fromTrueRaw)
+        val out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        out.setPixels(pixels, 0, w, 0, 0, w, h)
+        return out
+    }
+
+    internal fun renderLinearPixels(
+        linR: FloatArray,
+        linG: FloatArray,
+        linB: FloatArray,
+        w: Int,
+        h: Int,
+        preset: LookPreset,
+        fromTrueRaw: Boolean = true
+    ): IntArray {
         val n = w * h
         val pixels = IntArray(n)
         val stock = stockMap[preset.stockId] ?: STOCKS[1]
@@ -524,12 +539,14 @@ object SpektraFilmEngine {
                     g *= cs
                     b *= cs
                 }
-                val luma = max(0.2126f * r + 0.7152f * g + 0.0722f * b, 1e-5f)
-                val lt = if (luma <= 0.50f) luma else (0.50f + 0.50f * (1.0f - exp(-(luma - 0.50f) / 0.50f)))
-                val ms = lt / luma
-                r *= ms
-                g *= ms
-                b *= ms
+                if (fromTrueRaw) {
+                    val luma = max(0.2126f * r + 0.7152f * g + 0.0722f * b, 1e-5f)
+                    val lt = if (luma <= 0.50f) luma else (0.50f + 0.50f * (1.0f - exp(-(luma - 0.50f) / 0.50f)))
+                    val ms = lt / luma
+                    r *= ms
+                    g *= ms
+                    b *= ms
+                }
             }
 
             // Fade black-point lift + Saturation + Skin-protected Vibrance
@@ -565,19 +582,26 @@ object SpektraFilmEngine {
                 b = lOut + (b - lOut) * s
             }
             val maxCOut = max(r, max(g, b))
-            if (maxCOut > 0.88f) {
-                val over = maxCOut - 0.88f
-                val targetMax = 0.88f + 0.12f * (1f - exp(-over / 0.25f))
-                val d = maxCOut - lOut
-                if (d > 1e-5f && targetMax < maxCOut) {
-                    val s = max(0f, (targetMax - lOut) / d)
-                    r = lOut + (r - lOut) * s
-                    g = lOut + (g - lOut) * s
-                    b = lOut + (b - lOut) * s
-                } else if (maxCOut > 1f) {
-                    val sc = targetMax / maxCOut
-                    r *= sc; g *= sc; b *= sc
+            if (fromTrueRaw || !bypassEmulsion) {
+                if (maxCOut > 0.88f) {
+                    val over = maxCOut - 0.88f
+                    val targetMax = 0.88f + 0.12f * (1f - exp(-over / 0.25f))
+                    val d = maxCOut - lOut
+                    if (d > 1e-5f && targetMax < maxCOut) {
+                        val s = max(0f, (targetMax - lOut) / d)
+                        r = lOut + (r - lOut) * s
+                        g = lOut + (g - lOut) * s
+                        b = lOut + (b - lOut) * s
+                    } else if (maxCOut > 1f) {
+                        val sc = targetMax / maxCOut
+                        r *= sc; g *= sc; b *= sc
+                    }
                 }
+            } else if (maxCOut > 1f) {
+                // Display-referred JPEG in Neutral: bit-exact passthrough inside [0, 1];
+                // only preserve hue cleanly when +EV/+Whites pushes channels above 1.0.
+                val sc = 1f / maxCOut
+                r *= sc; g *= sc; b *= sc
             }
             linR[i] = r.coerceIn(0f, 1f)
             linG[i] = g.coerceIn(0f, 1f)
@@ -604,6 +628,13 @@ object SpektraFilmEngine {
         val invHalfH = if (halfH > 0f) 1f / halfH else 1f
         var rng = 0x9E3779B9u
 
+        val applyDither = fromTrueRaw || !bypassEmulsion ||
+            preset.exposure != 0 || preset.contrast != 0 || preset.highlights != 0 ||
+            preset.shadows != 0 || preset.whites != 0 || preset.blacks != 0 ||
+            preset.warmth != 0 || preset.tint != 0 || preset.vibrance != 0 ||
+            preset.saturation != 0 || preset.fade != 0 || preset.vignette != 0 ||
+            preset.grain != 0 || preset.halation != 0 || preset.structure != 0 ||
+            preset.clarity != 0 || preset.sharpen != 0
         var idx = 0
         for (y in 0 until h) {
             val ny = (y - halfH) * invHalfH
@@ -642,23 +673,29 @@ object SpektraFilmEngine {
                     b *= att
                 }
 
-                rng = rng xor (rng shl 13)
-                rng = rng xor (rng shr 17)
-                rng = rng xor (rng shl 5)
-                val d1 = ((rng and 0xFFFFu).toInt() / 65535.0f)
-                val d2 = (((rng shr 16) and 0xFFFFu).toInt() / 65535.0f)
-                val ditherLin = (d1 - d2) * 0.0011f
-                val ir = linearToSrgbLut[((r + ditherLin * (0.25f + r)).coerceIn(0f, 1f) * OETF_SIZE).toInt()]
-                val ig = linearToSrgbLut[((g + ditherLin * (0.25f + g)).coerceIn(0f, 1f) * OETF_SIZE).toInt()]
-                val ib = linearToSrgbLut[((b + ditherLin * (0.25f + b)).coerceIn(0f, 1f) * OETF_SIZE).toInt()]
+                val ir: Int
+                val ig: Int
+                val ib: Int
+                if (applyDither) {
+                    rng = rng xor (rng shl 13)
+                    rng = rng xor (rng shr 17)
+                    rng = rng xor (rng shl 5)
+                    val d1 = ((rng and 0xFFFFu).toInt() / 65535.0f)
+                    val d2 = (((rng shr 16) and 0xFFFFu).toInt() / 65535.0f)
+                    val ditherLin = (d1 - d2) * 0.0011f
+                    ir = linearToSrgbLut[((r + ditherLin * (0.25f + r)).coerceIn(0f, 1f) * OETF_SIZE).toInt()]
+                    ig = linearToSrgbLut[((g + ditherLin * (0.25f + g)).coerceIn(0f, 1f) * OETF_SIZE).toInt()]
+                    ib = linearToSrgbLut[((b + ditherLin * (0.25f + b)).coerceIn(0f, 1f) * OETF_SIZE).toInt()]
+                } else {
+                    ir = linearToSrgbLut[(r.coerceIn(0f, 1f) * OETF_SIZE + 0.5f).toInt().coerceIn(0, OETF_SIZE)]
+                    ig = linearToSrgbLut[(g.coerceIn(0f, 1f) * OETF_SIZE + 0.5f).toInt().coerceIn(0, OETF_SIZE)]
+                    ib = linearToSrgbLut[(b.coerceIn(0f, 1f) * OETF_SIZE + 0.5f).toInt().coerceIn(0, OETF_SIZE)]
+                }
                 pixels[idx] = (0xFF shl 24) or (ir shl 16) or (ig shl 8) or ib
                 idx++
             }
         }
-
-        val out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-        out.setPixels(pixels, 0, w, 0, 0, w, h)
-        return out
+        return pixels
     }
 
     fun computeHistogram(bmp: Bitmap, bins: Int = 64): Map<String, IntArray> {

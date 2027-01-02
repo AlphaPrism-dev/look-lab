@@ -300,6 +300,16 @@ class LookPresetStore(context: Context) {
 
         val BUILTIN_PRESETS: List<LookPreset> = listOf(
             LookPreset(
+                id = "builtin_neutral",
+                name = "Neutral",
+                stockId = "neutral",
+                paperId = "neutral_scan",
+                builtIn = true,
+                dirCouplers = 0,
+                halation = 0,
+                grain = 0
+            ),
+            LookPreset(
                 id = "builtin_portra_400",
                 name = "Kodak Portra 400",
                 stockId = "portra_400",

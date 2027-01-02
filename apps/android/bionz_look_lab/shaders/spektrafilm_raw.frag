@@ -284,9 +284,11 @@ void main() {
       float logL3 = log2(max(lumaRec709(lin), 0.00001));
       lin *= exp2((logL3 - (-2.473931)) * (cSlope - 1.0));
     }
-    float L = max(lumaRec709(lin), 0.00001);
-    float Lt = L <= 0.50 ? L : (0.50 + 0.50 * (1.0 - exp(-(L - 0.50) / 0.50)));
-    lin = lin * (Lt / L);
+    if (uIsLog2 > 0.5) {
+      float L = max(lumaRec709(lin), 0.00001);
+      float Lt = L <= 0.50 ? L : (0.50 + 0.50 * (1.0 - exp(-(L - 0.50) / 0.50)));
+      lin = lin * (Lt / L);
+    }
   }
 
   // Stage 6: Saturation + Skin-protected Vibrance + Fade lift
@@ -308,7 +310,21 @@ void main() {
     lin = lin * comp + vec3(fadeLift * (1.0 + uDMinR * 4.0), fadeLift * (1.0 + uDMinG * 4.0), fadeLift * (1.0 + uDMinB * 4.0));
   }
 
-  lin = softGamutCompress(lin);
+  if (uIsLog2 > 0.5 || uBypassEmulsion < 0.5) {
+    lin = softGamutCompress(lin);
+  } else {
+    float minC = min(lin.r, min(lin.g, lin.b));
+    if (minC < 0.0) {
+      float L = clamp(lumaRec709(lin), 0.0, 1.0);
+      float s = L / max(L - minC * 1.15, 0.00001);
+      lin = vec3(L) + (lin - vec3(L)) * s;
+    }
+    float maxC = max(lin.r, max(lin.g, lin.b));
+    if (maxC > 1.0) {
+      lin *= (1.0 / maxC);
+    }
+    lin = clamp(lin, vec3(0.0), vec3(1.0));
+  }
 
   // Stage 7: Silver-halide grain & Vignette
   float grainStr = uGrain * max(0.35, uGrainSize) * 0.055;
